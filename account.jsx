@@ -2890,30 +2890,66 @@ function ProfileAvatar({ user }) {
 function WhatsAppPanel() {
   const [profile, setProfile] = useState(null);
   const [waiting, setWaiting] = useState(false);
-  const [editing, setEditing] = useState(false);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [pendingPhone, setPendingPhone] = useState("");
   const [status, setStatus] = useState("");
+  const [modalStatus, setModalStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const load = () => api("/whatsapp").then(setProfile);
   useEffect(() => {
     load().catch((error) => setStatus(error.message));
   }, []);
-  async function update(work) {
+  async function update(work, inModal = false) {
     setBusy(true);
-    setStatus("");
+    if (inModal) setModalStatus("");
+    else setStatus("");
     try {
       await work();
     } catch (error) {
-      setStatus(error.message);
+      if (inModal) setModalStatus(error.message);
+      else setStatus(error.message);
     } finally {
       setBusy(false);
     }
   }
+  const closeModal = () => {
+    setModalOpen(false);
+    setWaiting(false);
+    setModalStatus("");
+    setPendingPhone("");
+  };
   return (
     <section className="account-card account-form">
-      <h2>WhatsApp</h2>
-      {profile?.phone && (
+      <div className="commerce-heading">
+        <div>
+          <h2>WhatsApp</h2>
+          <span
+            className="commerce-badge"
+            data-active={Boolean(profile?.phone)}
+          >
+            {profile?.phone ? "Terhubung" : "Belum terhubung"}
+          </span>
+        </div>
+        {profile?.configured && (
+          <button
+            type="button"
+            className={`button ${profile.phone ? "button-outline" : "button-primary"} button-sm`}
+            disabled={busy}
+            onClick={() => {
+              setModalStatus("");
+              setWaiting(false);
+              setModalOpen(true);
+            }}
+          >
+            {profile.phone ? "Ganti nomor" : "Tambah nomor WhatsApp"}
+          </button>
+        )}
+      </div>
+      {profile?.phone ? (
         <>
-          <p>Nomor terverifikasi +{profile.phone}</p>
+          <p>
+            Nomor terverifikasi: <strong>+{profile.phone}</strong>
+          </p>
           <label className="check-field">
             <input
               type="checkbox"
@@ -2941,92 +2977,135 @@ function WhatsAppPanel() {
                 });
                 setWaiting(false);
                 await load();
+                setStatus("Nomor WhatsApp dilepas.");
               })
             }
           >
             Lepas nomor
           </button>
         </>
+      ) : (
+        <p className="commerce-muted">
+          Hubungkan nomor WhatsApp untuk menerima notifikasi pesanan, pembayaran, dan pemulihan akun.
+        </p>
       )}
-      {profile?.configured && !editing && (
-        <button
-          type="button"
-          className="button button-outline"
-          disabled={busy}
-          onClick={() => {
-            setEditing(true);
-            setWaiting(false);
-          }}
+      {status && <p className="account-status" role="status">{status}</p>}
+
+      {modalOpen && (
+        <FormModal
+          title={
+            waiting
+              ? "Masukkan Kode Verifikasi WhatsApp"
+              : profile?.phone
+                ? "Ganti Nomor WhatsApp"
+                : "Tambah Nomor WhatsApp"
+          }
+          onClose={closeModal}
         >
-          {profile.phone ? "Ganti nomor" : "Tambahkan nomor"}
-        </button>
-      )}
-      {profile?.configured && editing && (
-        <form
-          className="account-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const form = event.currentTarget;
-            const data = Object.fromEntries(new FormData(form));
-            update(async () => {
-              if (waiting) {
-                await api("/whatsapp/verify", { code: data.code });
-                setWaiting(false);
-                setEditing(false);
-                await load();
-              } else {
-                await api("/whatsapp/code", {
-                  phone: data.phone,
-                  password: data.password,
-                });
-                setWaiting(true);
-              }
-              form.reset();
-            });
-          }}
-        >
-          {waiting ? (
-            input("code", "Kode WhatsApp", "text", {
-              pattern: "[0-9]{6}",
-              inputMode: "numeric",
-              autoComplete: "one-time-code",
-            })
-          ) : (
-            <>
-              {input(
-                "phone",
-                profile.phone ? "Nomor WhatsApp baru" : "Nomor WhatsApp",
-                "tel",
-                { maxLength: 24, autoComplete: "tel" },
-              )}
-              {input("password", "Kata sandi saat ini", "password", {
-                minLength: 8,
-                maxLength: 128,
-                autoComplete: "current-password",
-              })}
-              <small className="commerce-muted">
-                Jika daftar menggunakan Google dan belum punya kata sandi, atur
-                terlebih dahulu melalui menu Lupa kata sandi.
-              </small>
-            </>
-          )}
-          <button className="button button-outline" disabled={busy}>
-            {waiting ? "Verifikasi nomor" : "Kirim kode WhatsApp"}
-          </button>
-          <button
-            type="button"
-            className="text-action"
-            disabled={busy}
-            onClick={() => setEditing(false)}
+          <form
+            className="account-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const form = event.currentTarget;
+              const data = Object.fromEntries(new FormData(form));
+              update(async () => {
+                if (waiting) {
+                  await api("/whatsapp/verify", { code: data.code });
+                  await load();
+                  closeModal();
+                  setStatus("Nomor WhatsApp berhasil diverifikasi.");
+                } else {
+                  await api("/whatsapp/code", {
+                    phone: data.phone,
+                    password: data.password,
+                  });
+                  setPendingPhone(data.phone);
+                  setWaiting(true);
+                  setModalStatus("Kode 6 digit sudah dikirim ke WhatsApp Anda.");
+                }
+                form.reset();
+              }, true);
+            }}
           >
-            Batal
-          </button>
-        </form>
+            {waiting ? (
+              <>
+                <p className="commerce-muted">
+                  Masukkan kode 6 digit yang dikirim ke{" "}
+                  <strong>{pendingPhone || "WhatsApp Anda"}</strong>.
+                </p>
+                {input("code", "Kode WhatsApp (6 digit)", "text", {
+                  pattern: "[0-9]{6}",
+                  inputMode: "numeric",
+                  maxLength: 6,
+                  placeholder: "123456",
+                  autoComplete: "one-time-code",
+                })}
+              </>
+            ) : (
+              <>
+                {input(
+                  "phone",
+                  profile?.phone ? "Nomor WhatsApp baru" : "Nomor WhatsApp",
+                  "tel",
+                  {
+                    maxLength: 24,
+                    placeholder: "081234567890",
+                    autoComplete: "tel",
+                  },
+                )}
+                {input("password", "Kata sandi saat ini", "password", {
+                  minLength: 8,
+                  maxLength: 128,
+                  autoComplete: "current-password",
+                })}
+                <small className="commerce-muted">
+                  Jika daftar menggunakan Google dan belum punya kata sandi, atur
+                  terlebih dahulu melalui menu Lupa kata sandi.
+                </small>
+              </>
+            )}
+            {modalStatus && (
+              <p className="account-status" role="status">
+                {modalStatus}
+              </p>
+            )}
+            <div className="commerce-actions">
+              <button className="button button-primary" disabled={busy}>
+                {busy
+                  ? "Memproses..."
+                  : waiting
+                    ? "Verifikasi nomor"
+                    : "Kirim kode WhatsApp"}
+              </button>
+              {waiting ? (
+                <button
+                  type="button"
+                  className="button button-outline"
+                  disabled={busy}
+                  onClick={() => {
+                    setWaiting(false);
+                    setModalStatus("");
+                  }}
+                >
+                  Ubah nomor
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="button button-outline"
+                  disabled={busy}
+                  onClick={closeModal}
+                >
+                  Batal
+                </button>
+              )}
+            </div>
+          </form>
+        </FormModal>
       )}
       {!profile?.configured && profile && (
-        <p>Layanan WhatsApp belum tersedia.</p>
+        <p className="commerce-muted">Layanan WhatsApp belum tersedia.</p>
       )}
-      <p role="status">{status}</p>
     </section>
   );
 }
@@ -5122,8 +5201,22 @@ function Account({ mode, nextPath = "", editorId, storeTab, chatSearch = "" }) {
                                 form.reset();
                                 setStorePhotoPreview("");
                                 setStorePhotoName("");
+                                if (res.avatar_id) {
+                                  setStore((prev) =>
+                                    prev
+                                      ? {
+                                          ...prev,
+                                          store: {
+                                            ...prev.store,
+                                            avatar_id: res.avatar_id,
+                                          },
+                                        }
+                                      : prev,
+                                  );
+                                }
                                 await loadStores();
-                                setStatus("Foto profil toko disimpan.");
+                                setSellerModal(null);
+                                setStatus("Foto profil toko berhasil diperbarui.");
                               })}
                             >
                               {storePhotoPreview ? (

@@ -1862,6 +1862,10 @@ function renderRoute() {
     api("/catalog/store?name=" + encodeURIComponent(storeName))
       .then(({ store }) => {
         if (currentPath() !== storePath) return;
+        const avatarEl = get("#store-avatar");
+        if (avatarEl && store.avatar_id) {
+          avatarEl.innerHTML = `<img src="/cdn/img/s/${encodeURIComponent(store.avatar_id)}.webp" alt="${encode(store.name || storeName)}" width="64" height="64" decoding="async" />`;
+        }
         get("#store-description").textContent = store.description || "";
         const stats = [
           store.city ? `${encode(store.city)}` : "",

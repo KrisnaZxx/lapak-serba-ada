@@ -133,7 +133,11 @@ export function renderProductView(root, product, actions = {}) {
         ${
           product.shop
             ? `<div class="detail-store">
-                <span class="store-avatar small" aria-hidden="true">${html(storeInitial)}</span>
+                <span class="store-avatar small" aria-hidden="true">${
+                  product.storeAvatarId
+                    ? `<img src="/cdn/img/s/${encodeURIComponent(product.storeAvatarId)}.webp" alt="" width="40" height="40" loading="lazy" decoding="async" />`
+                    : html(storeInitial)
+                }</span>
                 <div class="detail-store-info">
                   <strong>${html(product.shop)}</strong>
                   ${storeMeta ? `<small>${html(storeMeta)}</small>` : ""}

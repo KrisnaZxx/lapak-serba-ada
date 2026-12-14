@@ -1267,11 +1267,17 @@ app.put(
       fail(400, "Foto tidak dapat diproses."),
     );
     const avatarId = randomUUID();
+    const objectKey = storageConfigured
+      ? `lapakserbada/stores/${avatarId}.webp`
+      : null;
+    if (objectKey) {
+      await putObject(objectKey, "image/webp", content);
+    }
     await query(
       `INSERT INTO lapakserbada.store_photos(owner,id,mime,object_key,content)
-       VALUES($1,$2,'image/webp',NULL,$3)
-       ON CONFLICT(owner) DO UPDATE SET id=excluded.id,mime=excluded.mime,object_key=NULL,content=excluded.content,created_at=now()`,
-      [res.locals.user.id, avatarId, content],
+       VALUES($1,$2,'image/webp',$3,$4)
+       ON CONFLICT(owner) DO UPDATE SET id=excluded.id,mime=excluded.mime,object_key=excluded.object_key,content=excluded.content,created_at=now()`,
+      [res.locals.user.id, avatarId, objectKey, objectKey ? null : content],
     );
     res.json({ avatar_id: avatarId });
   },

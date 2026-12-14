@@ -204,13 +204,28 @@ export function SellerWorkspace({
   return (
     <div className="seller-workspace">
       <header className="seller-cover account-card">
-        <div>
-          <h2>{store.name}</h2>
-          <p>
-            {store.holiday_mode
-              ? "Toko sedang libur (checkout dijeda)"
-              : "Toko aktif"}
-          </p>
+        <div className="seller-cover-brand">
+          {store.avatar_id ? (
+            <img
+              className="store-settings-avatar"
+              src={`/cdn/img/s/${encodeURIComponent(store.avatar_id)}.webp`}
+              alt={store.name}
+              width="56"
+              height="56"
+            />
+          ) : (
+            <span className="store-result-avatar" aria-hidden="true">
+              {String(store.name || "T").charAt(0).toUpperCase()}
+            </span>
+          )}
+          <div>
+            <h2>{store.name}</h2>
+            <p>
+              {store.holiday_mode
+                ? "Toko sedang libur (checkout dijeda)"
+                : "Toko aktif"}
+            </p>
+          </div>
         </div>
         <div className="commerce-actions">
           <a

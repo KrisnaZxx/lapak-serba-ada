@@ -15,11 +15,45 @@ import {
 
 export const whatsapp = Router();
 const baseUrl = process.env.WHATSAPP_BASE_URL?.replace(/\/$/, "");
-const session = process.env.WHATSAPP_SESSION;
+const configuredSession = process.env.WHATSAPP_SESSION;
 const key = process.env.WHATSAPP_API_KEY;
 export const whatsappConfigured = Boolean(
-  baseUrl?.startsWith("https://") && session && key,
+  baseUrl?.startsWith("https://") && key,
 );
+let activeSession = configuredSession || "default";
+let sessionCheckedAt = 0;
+
+async function discoverWorkingSession() {
+  const response = await fetch(baseUrl + "/api/sessions?all=true", {
+    headers: { "X-Api-Key": key, Accept: "application/json" },
+    signal: AbortSignal.timeout(6000),
+  }).catch(() => null);
+  if (!response?.ok) return null;
+  const list = await response.json().catch(() => null);
+  if (!Array.isArray(list)) return null;
+  const working =
+    list.find((s) => s?.status === "WORKING" && s?.name === configuredSession) ||
+    list.find((s) => s?.status === "WORKING");
+  if (working?.name) {
+    activeSession = working.name;
+    sessionCheckedAt = Date.now();
+    return working.name;
+  }
+  return null;
+}
+
+async function postSendText(sessionName, phone, text) {
+  return fetch(baseUrl + "/api/sendText", {
+    method: "POST",
+    headers: { "X-Api-Key": key, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      session: sessionName,
+      chatId: phone + "@c.us",
+      text,
+    }),
+    signal: AbortSignal.timeout(8000),
+  }).catch(() => null);
+}
 
 function phoneOf(input) {
   const digits =
@@ -33,15 +67,21 @@ function phoneOf(input) {
 
 async function send(phone, text) {
   if (!whatsappConfigured) fail(503, "Layanan WhatsApp belum tersedia.");
-  const response = await fetch(baseUrl + "/api/sendText", {
-    method: "POST",
-    headers: { "X-Api-Key": key, "Content-Type": "application/json" },
-    body: JSON.stringify({ session, chatId: phone + "@c.us", text }),
-    signal: AbortSignal.timeout(8000),
-  }).catch(() => null);
+  if (!activeSession || Date.now() - sessionCheckedAt > 10 * 60000) {
+    await discoverWorkingSession();
+  }
+  let response = await postSendText(activeSession, phone, text);
+  if (!response?.ok) {
+    const recovered = await discoverWorkingSession();
+    if (recovered && recovered !== activeSession) {
+      response = await postSendText(recovered, phone, text);
+    } else if (recovered && (!response || response.status === 422 || response.status === 404)) {
+      response = await postSendText(recovered, phone, text);
+    }
+  }
   if (!response?.ok) {
     const errText = response ? await response.text().catch(() => "") : "timeout";
-    console.error("WAHA sendText gagal:", response?.status || 0, errText.slice(0, 240));
+    console.error("WAHA sendText gagal:", activeSession, response?.status || 0, errText.slice(0, 240));
     fail(
       503,
       "Layanan WhatsApp sedang terputus (sesi WAHA perlu dihubungkan ulang). Coba lagi sebentar.",

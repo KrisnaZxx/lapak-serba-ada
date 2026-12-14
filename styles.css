@@ -3607,6 +3607,18 @@ dialog::backdrop {
   display: grid;
   place-items: center;
   flex-shrink: 0;
+  overflow: hidden;
+}
+.store-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.seller-cover-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
 }
 .store-avatar.small {
   width: 40px;
