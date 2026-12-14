@@ -5,6 +5,8 @@ import { normalizeCategory } from "./categories.js";
 import { navigate } from "../router.js";
 import { searchRegions } from "./regions.js";
 import { calculateVoucher } from "./vouchers.js";
+import { closeStock, reserveStock } from "./inventory.js";
+import { currentFlashSlot, dailyFlashPrice } from "./merchandising.js";
 
 test("normalizeCategory collapses whitespace and rejects reserved or malformed names", () => {
   assert.equal(normalizeCategory("  Tas  &   Aksesori "), "Tas & Aksesori");
@@ -120,5 +122,55 @@ test("calculateVoucher returns specific shortfall and flash sale exclusion error
         },
       ]),
     /Flash Sale/i,
+  );
+});
+
+test("reserveStock and closeStock support synthetic daily flash sale IDs without querying flash_sales UUID", async () => {
+  const slot = currentFlashSlot();
+  const promoPrice = dailyFlashPrice(167000, 30);
+  const queries = [];
+  const mockClient = {
+    async query(sql, params) {
+      queries.push({ sql, params });
+      if (sql.includes("FROM lapakserbada.flash_sales") || sql.includes("UPDATE lapakserbada.flash_sales")) {
+        throw new Error("22P02: should not query flash_sales UUID table for daily-* flashId");
+      }
+      if (sql.includes("FOR UPDATE") && sql.includes("weight_grams")) {
+        return {
+          rows: [{ price: 167000, stock: 12, weight_grams: 301, variant_axes: [] }],
+        };
+      }
+      if (sql.includes("flash_sale_discount_pct")) {
+        return {
+          rows: [{ price: 167000, stock: 12, discountPct: 30 }],
+        };
+      }
+      return { rows: [], rowCount: 1 };
+    },
+  };
+
+  const item = {
+    id: 395,
+    seller: "00000000-0000-4000-8000-000000000001",
+    variantId: null,
+    quantity: 1,
+    price: promoPrice,
+    regularPrice: 167000,
+    weight: 301,
+    flashId: `daily-${slot.slotIndex}-395`,
+  };
+
+  await reserveStock(mockClient, [item]);
+  await closeStock(mockClient, [item], false);
+
+  assert.ok(queries.some((q) => q.sql.includes("flash_sale_discount_pct")));
+  assert.ok(queries.some((q) => q.sql.includes("SET stock=stock+$2")));
+
+  await assert.rejects(
+    () =>
+      reserveStock(mockClient, [
+        { ...item, flashId: `daily-${slot.slotIndex - 1}-395` },
+      ]),
+    /Flash Sale berubah/i,
   );
 });

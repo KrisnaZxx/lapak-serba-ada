@@ -263,7 +263,7 @@ merchandising.get("/affiliate/catalog", async (req, res) => {
   res.json({ products: rows });
 });
 
-function currentFlashSlot() {
+export function currentFlashSlot() {
   const wibOffsetMs = 7 * 3600000;
   const wibNow = Date.now() + wibOffsetMs;
   const slotMs = 4 * 3600000; // 6 daily rotating slots (every 4 hours WIB)
@@ -279,6 +279,15 @@ function currentFlashSlot() {
     endsAt: endsAt.toISOString(),
     label: `${pad(startHourWib)}:00 - ${pad(endHourWib)}:00 WIB`,
   };
+}
+
+export function dailyFlashPrice(regularPrice, discountPct) {
+  const pct = Math.min(70, Math.max(5, Number(discountPct || 15)));
+  const promoPrice = Math.max(
+    1000,
+    Math.round((Number(regularPrice) * (100 - pct)) / 100 / 100) * 100,
+  );
+  return promoPrice < Number(regularPrice) ? promoPrice : null;
 }
 
 export async function currentOffers(ids = null) {
@@ -321,12 +330,8 @@ export async function currentOffers(ids = null) {
   const autoOffers = autoRes.rows
     .filter((row) => !seenProducts.has(row.productId))
     .map((row) => {
-      const pct = Math.min(70, Math.max(5, Number(row.discountPct || 15)));
-      const promoPrice = Math.max(
-        1000,
-        Math.round((Number(row.regularPrice) * (100 - pct)) / 100 / 100) * 100,
-      );
-      if (promoPrice >= Number(row.regularPrice)) return null;
+      const promoPrice = dailyFlashPrice(row.regularPrice, row.discountPct);
+      if (promoPrice === null) return null;
       const quota = Math.min(Number(row.stock), 20);
       return {
         id: `daily-${slot.slotIndex}-${row.productId}`,

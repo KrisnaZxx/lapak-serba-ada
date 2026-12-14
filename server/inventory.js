@@ -1,5 +1,5 @@
 import { query } from "./db.js";
-import { currentOffers } from "./merchandising.js";
+import { currentFlashSlot, currentOffers, dailyFlashPrice } from "./merchandising.js";
 import { uuid } from "./products.js";
 import { fail } from "./security.js";
 
@@ -114,14 +114,41 @@ export async function reserveStock(client, items) {
       fail(409, "Harga atau stok berubah. Muat ulang checkout.");
     }
     if (item.flashId) {
-      const reserved = await client.query(
-        `UPDATE lapakserbada.flash_sales SET reserved=reserved+$2 WHERE id=$1 AND product_id=$3
-        AND variant_id IS NOT DISTINCT FROM $4::uuid AND price=$5 AND status='approved'
-        AND starts_at<=now() AND ends_at>now() AND reserved+$2<=quota`,
-        [item.flashId, item.quantity, item.id, variantId, item.price],
-      );
-      if (!reserved.rowCount)
+      if (typeof item.flashId === "string" && uuid.test(item.flashId)) {
+        const reserved = await client.query(
+          `UPDATE lapakserbada.flash_sales SET reserved=reserved+$2 WHERE id=$1 AND product_id=$3
+          AND variant_id IS NOT DISTINCT FROM $4::uuid AND price=$5 AND status='approved'
+          AND starts_at<=now() AND ends_at>now() AND reserved+$2<=quota`,
+          [item.flashId, item.quantity, item.id, variantId, item.price],
+        );
+        if (!reserved.rowCount)
+          fail(409, "Harga atau kuota Flash Sale berubah. Muat ulang checkout.");
+      } else if (
+        typeof item.flashId === "string" &&
+        item.flashId === `daily-${currentFlashSlot().slotIndex}-${item.id}` &&
+        !variantId
+      ) {
+        const {
+          rows: [daily],
+        } = await client.query(
+          `SELECT p.price, p.stock, p.flash_sale_discount_pct AS "discountPct"
+          FROM lapakserbada.products p
+          JOIN lapakserbada.stores s ON s.owner=p.owner
+          WHERE p.id=$1 AND p.owner=$2 AND p.active AND p.stock>=$3
+            AND COALESCE(cardinality(p.variant_axes),0)=0
+            AND s.status='approved' AND s.flash_sale_enabled=true
+            AND p.flash_sale_opt_in=true AND NOT s.holiday_mode`,
+          [item.id, item.seller, item.quantity],
+        );
+        const promoPrice = daily
+          ? dailyFlashPrice(daily.price, daily.discountPct)
+          : null;
+        const quota = daily ? Math.min(Number(daily.stock), 20) : 0;
+        if (!daily || promoPrice !== item.price || item.quantity > quota)
+          fail(409, "Harga atau kuota Flash Sale berubah. Muat ulang checkout.");
+      } else {
         fail(409, "Harga atau kuota Flash Sale berubah. Muat ulang checkout.");
+      }
     }
     await client.query(
       "UPDATE lapakserbada.products SET stock=stock-$2,inventory_version=inventory_version+1 WHERE id=$1",
@@ -153,7 +180,7 @@ export async function closeStock(client, items, paid) {
       );
       visibleStock = variant?.active ? item.quantity : 0;
     }
-    if (item.flashId)
+    if (typeof item.flashId === "string" && uuid.test(item.flashId))
       await client.query(
         "UPDATE lapakserbada.flash_sales SET reserved=reserved-$2 WHERE id=$1",
         [item.flashId, item.quantity],
