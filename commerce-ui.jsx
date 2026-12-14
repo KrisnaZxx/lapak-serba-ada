@@ -736,9 +736,24 @@ export function WalletPanel({
               />
             </label>
             <small className="commerce-muted">
-              Min. Rp10.000 · Maks. Rp2.000.000 · Metode: BCA VA, BNI VA, GoPay
-              · Biaya admin Rp0.
+              Min. Rp10.000 · Maks. Rp2.000.000 · Biaya admin Rp0 · Tersedia VA,
+              QRIS, e-Wallet &amp; gerai retail via Midtrans.
             </small>
+            <div className="topup-logos-row" aria-hidden="true">
+              {["other_qris", "gopay", "shopeepay", "bca_va", "bni_va", "bri_va", "echannel"].map((logoId) => (
+                <span key={logoId} className="payment-logo-badge topup-logo-sm">
+                  <img
+                    className="payment-logo-img"
+                    src={`/payments/${logoId}.svg?v=20261214`}
+                    alt=""
+                    width="52"
+                    height="24"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </span>
+              ))}
+            </div>
             <div className="commerce-actions">
               <button className="button button-primary" disabled={busy}>
                 Lanjutkan pembayaran
@@ -1411,7 +1426,10 @@ const services = {
   "paket-data": ["DATA", "Paket Data"],
   "token-pln": ["PLN_PRA", "Token PLN"],
   ewallet: ["EWALLET", "E-Wallet"],
-  game: ["GAME", "Voucher Game"],
+  game: ["GAME", "Game"],
+  "gift-card": ["GIFT_CARD", "Gift Card"],
+  social: ["SOCIAL", "Social & Live"],
+  aplikasi: ["APP", "Aplikasi"],
 };
 const ppobStatus = {
   unpaid: "Menunggu pembayaran",
@@ -1430,7 +1448,7 @@ const ppobMethodGroups = [
 
 function detectOperator(phone) {
   const p4 = phone.slice(0, 4);
-  if (/^0851/.test(p4)) return "Telkomsel";
+  if (/^0851/.test(p4)) return "by.U";
   if (/^08(11|12|13|21|22|23|52|53)/.test(p4)) return "Telkomsel";
   if (/^08(17|18|19|59|77|78)/.test(p4)) return "XL";
   if (/^08(31|32|33|38)/.test(p4)) return "Axis";
@@ -1466,16 +1484,12 @@ export function DigitalServices({ slug, testStatus }) {
     : "";
   const isPhoneService = category === "PULSA" || category === "DATA";
   const isPln = category === "PLN_PRA";
-  const isEwallet = category === "EWALLET";
-  const isGame = category === "GAME";
-  const recipientLabel = isPln
-    ? "Nomor meter / ID Pelanggan"
-    : isGame
-      ? "User ID / Server ID"
-      : isEwallet
-        ? "Nomor HP akun E-Wallet"
-        : "Nomor HP";
+  const isBrandSelectable = !isPhoneService && !isPln;
+
   const [catalog, setCatalog] = useState(null);
+  const [brandLoading, setBrandLoading] = useState(false);
+  const [activeBrandId, setActiveBrandId] = useState(null);
+  const [brandSearch, setBrandSearch] = useState("");
   const [orders, setOrders] = useState(null);
   const [balance, setBalance] = useState(null);
   const [message, setMessage] = useState("");
@@ -1485,17 +1499,36 @@ export function DigitalServices({ slug, testStatus }) {
   const [recipient, setRecipient] = useState(
     sandbox ? sandboxRecipients[category] || "" : "",
   );
+  const [recipientZone, setRecipientZone] = useState("");
   const [confirmation, setConfirmation] = useState(null);
   const [payMethod, setPayMethod] = useState("wallet");
   const [receiptOrder, setReceiptOrder] = useState(null);
   const [copiedSn, setCopiedSn] = useState("");
   const [busy, setBusy] = useState(false);
 
-  async function loadProducts() {
-    const result = sandbox
-      ? sandboxProducts(category)
-      : await api("/ppob/products?category=" + category);
-    setCatalog(result);
+  async function loadProducts(brandId = null) {
+    if (brandId !== null) setBrandLoading(true);
+    try {
+      const qs = new URLSearchParams({ category });
+      if (brandId) qs.set("brandId", String(brandId));
+      const result = sandbox
+        ? sandboxProducts(category)
+        : await api("/ppob/products?" + qs.toString());
+      setCatalog(result);
+      if (result.activeBrandId) setActiveBrandId(result.activeBrandId);
+      const zoneField = result.inquiryForm?.fields?.find((f) => f.role === "zone");
+      if (zoneField?.type === "select" && zoneField.options?.length) {
+        setRecipientZone((prev) =>
+          zoneField.options.some((o) => o.value === prev)
+            ? prev
+            : zoneField.options[0].value,
+        );
+      } else if (!zoneField) {
+        setRecipientZone("");
+      }
+    } finally {
+      setBrandLoading(false);
+    }
   }
 
   async function refresh() {
@@ -1515,44 +1548,89 @@ export function DigitalServices({ slug, testStatus }) {
   }
 
   useEffect(() => {
+    setCatalog(null);
+    setActiveBrandId(null);
+    setBrandSearch("");
+    setOperator("");
+    setDetectedOp("");
+    setSelected("");
+    setConfirmation(null);
+    setRecipientZone("");
+    setRecipient(sandbox ? sandboxRecipients[category] || "" : "");
     loadProducts().catch((error) => setMessage(error.message));
     refresh();
     if (!sandbox) {
       const params = new URLSearchParams(location.search);
       const returnedPpob = params.get("ppob");
       if (returnedPpob) {
-        api(`/ppob/orders/${encodeURIComponent(returnedPpob)}/check`, {})
-          .then(({ status }) => {
-            if (status && ppobStatus[status]) setMessage(ppobStatus[status]);
-            return refresh();
-          })
-          .catch(() => {});
+        (async () => {
+          for (let attempt = 0; attempt < 5; attempt++) {
+            const res = await api(
+              `/ppob/orders/${encodeURIComponent(returnedPpob)}/check`,
+              {},
+            ).catch(() => null);
+            await refresh();
+            if (res?.status && ppobStatus[res.status]) {
+              setMessage(ppobStatus[res.status]);
+            }
+            if (
+              res?.status &&
+              !["unpaid", "pending"].includes(res.status)
+            ) {
+              const url = new URL(location.href);
+              url.searchParams.delete("ppob");
+              history.replaceState(null, "", url.pathname + url.search);
+              break;
+            }
+            await new Promise((r) => setTimeout(r, 2500));
+          }
+        })();
       }
       try {
         const draft = JSON.parse(
           sessionStorage.getItem("lsa-ppob-draft:" + category) || "null",
         );
         if (draft?.recipient) setRecipient(draft.recipient);
+        if (draft?.recipientZone) setRecipientZone(draft.recipientZone);
         if (draft?.code) setSelected(draft.code);
       } catch {}
     }
   }, [category, sandbox]);
 
-  const hasPendingOrder = Boolean(
-    orders?.some(({ status }) => status === "pending" || status === "unpaid"),
+  const pendingOrders = (orders || []).filter(
+    ({ status }) => status === "pending" || status === "unpaid",
   );
+  const hasPendingOrder = pendingOrders.length > 0;
   useEffect(() => {
-    if (!hasPendingOrder) return;
-    const timer = setInterval(refresh, 10000);
+    if (!hasPendingOrder || sandbox) return;
+    const timer = setInterval(async () => {
+      const firstPending = pendingOrders[0];
+      if (firstPending) {
+        await api(
+          `/ppob/orders/${encodeURIComponent(firstPending.id)}/check`,
+          {},
+        ).catch(() => {});
+      }
+      await refresh();
+    }, 6000);
     return () => clearInterval(timer);
-  }, [hasPendingOrder]);
+  }, [hasPendingOrder, sandbox, pendingOrders[0]?.id]);
 
-  function handleRecipientChange(rawVal) {
-    const val = isGame
-      ? String(rawVal || "").replace(/[^A-Za-z0-9_.\-()]/g, "").slice(0, 32)
-      : isPln
-        ? String(rawVal || "").replace(/[^\d]/g, "").slice(0, 12)
-        : normalizePhoneInput(rawVal).slice(0, 15);
+  const operators = [
+    ...new Set(
+      (catalog?.products || []).map(({ operator }) => operator).filter(Boolean),
+    ),
+  ];
+
+  function handleRecipientChange(rawVal, fieldType) {
+    let val = String(rawVal || "");
+    if (isPln || fieldType === "numeric") {
+      val = val.replace(/[^\d]/g, "").slice(0, isPln ? 12 : 24);
+    } else if (isPhoneService) {
+      val = normalizePhoneInput(val).slice(0, 15);
+    } else {
+      val = val.slice(0, 64);
+    }
     setRecipient(val);
     if (isPhoneService) {
       if (val.length >= 4) {
@@ -1578,7 +1656,8 @@ export function DigitalServices({ slug, testStatus }) {
   async function checkPpobStatus(id) {
     setBusy(true);
     try {
-      await api(`/ppob/orders/${encodeURIComponent(id)}/check`, {});
+      const res = await api(`/ppob/orders/${encodeURIComponent(id)}/check`, {});
+      if (res?.status && ppobStatus[res.status]) setMessage(ppobStatus[res.status]);
       await refresh();
     } catch (error) {
       setMessage(error.message);
@@ -1610,6 +1689,7 @@ export function DigitalServices({ slug, testStatus }) {
           "lsa-ppob-draft:" + category,
           JSON.stringify({
             recipient: confirmation.recipient,
+            recipientZone: confirmation.recipientZone || "",
             code: confirmation.code,
           }),
         );
@@ -1620,22 +1700,49 @@ export function DigitalServices({ slug, testStatus }) {
     }
   }
 
-  const operators = [
-    ...new Set(
-      (catalog?.products || []).map(({ operator }) => operator).filter(Boolean),
-    ),
-  ];
-  const activeOperator = operator || ((isEwallet || isGame) && operators.length ? operators[0] : "");
+  const brands = catalog?.brands || [];
+  const filteredBrands = brandSearch.trim()
+    ? brands.filter((b) =>
+        b.name.toLowerCase().includes(brandSearch.trim().toLowerCase()),
+      )
+    : brands;
+  const visibleBrands = filteredBrands.slice(0, 24);
+  const activeBrand = brands.find((b) => b.id === activeBrandId) || brands[0] || null;
+  const inquiryFields = catalog?.inquiryForm?.fields || [];
+  const targetField =
+    inquiryFields.find((f) => f.role === "target") ||
+    inquiryFields[0] || {
+      role: "target",
+      name: isPln
+        ? "Nomor Meter / ID Pelanggan"
+        : isPhoneService
+          ? "Nomor HP"
+          : "ID / Nomor Tujuan",
+      type: isPln || isPhoneService ? "numeric" : "text",
+      required: true,
+      placeholder: isPln
+        ? "Masukkan 11-12 digit nomor meter PLN"
+        : isPhoneService
+          ? "Contoh: 081234567890"
+          : "Masukkan ID / nomor tujuan",
+    };
+  const zoneField = inquiryFields.find((f) => f.role === "zone") || null;
+
+  const activeOperator = isPhoneService
+    ? operator
+    : activeBrand?.name || operators[0] || "";
   const showProductsGrid = isPln
     ? recipient.length >= 11
     : isPhoneService
       ? Boolean(activeOperator)
-      : Boolean(activeOperator);
-  const filteredProducts = (catalog?.products || []).filter(
-    (row) => !activeOperator || row.operator === activeOperator,
-  );
+      : true;
+  const filteredProducts = isPhoneService
+    ? (catalog?.products || []).filter(
+        (row) => !activeOperator || row.operator === activeOperator,
+      )
+    : catalog?.products || [];
   const product = (catalog?.products || []).find(({ code }) => code === selected);
-  const enabled = catalog?.available && (catalog?.products || []).length > 0;
+  const enabled = catalog?.available && (brands.length > 0 || (catalog?.products || []).length > 0);
   const availableMethods = sandbox
     ? [{ id: "wallet", label: "Saldo Wallet", group: "ewallet" }]
     : catalog?.methods?.length
@@ -1656,6 +1763,11 @@ export function DigitalServices({ slug, testStatus }) {
         .map((o) => o.recipient),
     ),
   ].slice(0, 3);
+
+  const canSubmitOrder =
+    Boolean(selected) &&
+    Boolean(recipient.trim()) &&
+    (!zoneField || !zoneField.required || Boolean(recipientZone.trim()));
 
   return (
     <div className="commerce-stack digital-layout">
@@ -1722,7 +1834,7 @@ export function DigitalServices({ slug, testStatus }) {
             className="ppob-form"
             onSubmit={(event) => {
               event.preventDefault();
-              if (product) {
+              if (product && canSubmitOrder) {
                 const defaultMethod =
                   sandbox || balance === null || balance >= product.price
                     ? "wallet"
@@ -1733,32 +1845,54 @@ export function DigitalServices({ slug, testStatus }) {
                 setConfirmation({
                   id: crypto.randomUUID(),
                   category,
+                  brandId: product.brandId || activeBrandId || null,
                   code: product.code,
                   amount: product.price,
-                  recipient,
+                  recipient: recipient.trim(),
+                  recipientZone: zoneField ? recipientZone.trim() : "",
                 });
               }
             }}
           >
-            {(isEwallet || isGame) && operators.length > 0 && (
+            {isBrandSelectable && brands.length > 0 && (
               <div className="ppob-step">
-                <span className="ppob-step-label">
-                  1. Pilih {isEwallet ? "E-Wallet" : "Game"}
-                </span>
-                <div className="ppob-provider-pills" role="group" aria-label={isEwallet ? "Pilih E-Wallet" : "Pilih Game"}>
-                  {operators.map((entry) => (
+                <div className="ppob-input-head">
+                  <span className="ppob-step-label">
+                    1. Pilih {title} ({brands.length} tersedia)
+                  </span>
+                  {brands.length > 10 && (
+                    <input
+                      type="search"
+                      className="ppob-brand-search"
+                      placeholder={`Cari ${title.toLowerCase()}...`}
+                      value={brandSearch}
+                      onChange={(e) => setBrandSearch(e.target.value)}
+                      aria-label={`Cari ${title}`}
+                    />
+                  )}
+                </div>
+                <div className="ppob-provider-pills" role="group" aria-label={`Pilih ${title}`}>
+                  {visibleBrands.map((b) => (
                     <button
-                      key={entry}
+                      key={b.id}
                       type="button"
-                      className={`ppob-provider-pill${activeOperator === entry ? " is-active" : ""}`}
+                      className={`ppob-provider-pill${activeBrand?.id === b.id ? " is-active" : ""}`}
                       onClick={() => {
-                        setOperator(entry);
+                        if (b.id === activeBrandId) return;
+                        setActiveBrandId(b.id);
                         setSelected("");
+                        setRecipientZone("");
+                        loadProducts(b.id).catch((err) => setMessage(err.message));
                       }}
                     >
-                      {entry}
+                      {b.name}
                     </button>
                   ))}
+                  {filteredBrands.length > visibleBrands.length && (
+                    <span className="commerce-muted ppob-more-hint">
+                      +{filteredBrands.length - visibleBrands.length} lainnya — ketik untuk mencari
+                    </span>
+                  )}
                 </div>
               </div>
             )}
@@ -1766,8 +1900,8 @@ export function DigitalServices({ slug, testStatus }) {
             <div className="ppob-step">
               <div className="ppob-input-head">
                 <label className="ppob-step-label" htmlFor="ppob-recipient">
-                  {isEwallet || isGame ? "2. " : "1. "}
-                  {recipientLabel}
+                  {isBrandSelectable ? "2. " : "1. "}
+                  {targetField.name}
                 </label>
                 {isPhoneService && detectedOp && (
                   <span className="ppob-detected-badge">
@@ -1778,38 +1912,87 @@ export function DigitalServices({ slug, testStatus }) {
                   <span className="ppob-detected-badge">Nomor meter valid</span>
                 )}
               </div>
-              <input
-                id="ppob-recipient"
-                className="ppob-recipient-input"
-                inputMode={isGame ? "text" : "numeric"}
-                name="recipient"
-                required
-                readOnly={sandbox}
-                value={recipient}
-                placeholder={
-                  isPln
-                    ? "Masukkan 11-12 digit nomor meter PLN"
-                    : isGame
-                      ? "Contoh: 12345678 atau 12345678(1234)"
-                      : "Contoh: 081234567890"
-                }
-                pattern={
-                  isPln
-                    ? "[0-9]{11,12}"
-                    : isGame
-                      ? "[A-Za-z0-9_.\\-\\(\\)]{4,32}"
-                      : "08[0-9]{7,12}"
-                }
-                onChange={(event) => handleRecipientChange(event.target.value)}
-              />
+              <div className={`ppob-target-grid${zoneField ? " has-zone" : ""}`}>
+                <input
+                  id="ppob-recipient"
+                  className="ppob-recipient-input"
+                  type={targetField.type === "email" ? "email" : "text"}
+                  inputMode={
+                    isPln || isPhoneService || targetField.type === "numeric"
+                      ? "numeric"
+                      : targetField.type === "email"
+                        ? "email"
+                        : "text"
+                  }
+                  name="recipient"
+                  required
+                  readOnly={sandbox}
+                  value={recipient}
+                  placeholder={targetField.placeholder || targetField.name}
+                  pattern={
+                    isPln
+                      ? "[0-9]{11,12}"
+                      : isPhoneService
+                        ? "08[0-9]{7,12}"
+                        : undefined
+                  }
+                  onChange={(event) =>
+                    handleRecipientChange(event.target.value, targetField.type)
+                  }
+                />
+                {zoneField && (
+                  zoneField.type === "select" && zoneField.options?.length ? (
+                    <select
+                      id="ppob-zone"
+                      className="ppob-recipient-input"
+                      aria-label={zoneField.name}
+                      required={zoneField.required}
+                      value={recipientZone}
+                      onChange={(e) => setRecipientZone(e.target.value)}
+                    >
+                      {zoneField.options.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      id="ppob-zone"
+                      className="ppob-recipient-input"
+                      type="text"
+                      aria-label={zoneField.name}
+                      required={zoneField.required}
+                      value={recipientZone}
+                      placeholder={zoneField.placeholder || zoneField.name}
+                      maxLength={32}
+                      onChange={(e) => setRecipientZone(e.target.value)}
+                    />
+                  )
+                )}
+              </div>
+              {catalog?.inquiryForm?.notice && (
+                <details className="ppob-guide-note">
+                  <summary>Panduan pengisian {activeBrand?.name || title}</summary>
+                  <p>{catalog.inquiryForm.notice}</p>
+                </details>
+              )}
               {recentRecipients.length > 0 && !sandbox && (
-                <div className="variant-chips" style={{ marginTop: 8 }}>
+                <div className="variant-chips ppob-recent-chips">
                   {recentRecipients.map((num) => (
                     <button
                       key={num}
                       type="button"
                       className="variant-chip"
-                      onClick={() => handleRecipientChange(num)}
+                      onClick={() => {
+                        const m = /^(.+?)\s*\(([^()]+)\)$/.exec(num);
+                        if (m && zoneField) {
+                          handleRecipientChange(m[1], targetField.type);
+                          setRecipientZone(m[2]);
+                        } else {
+                          handleRecipientChange(num, targetField.type);
+                        }
+                      }}
                     >
                       {num}
                     </button>
@@ -1820,9 +2003,7 @@ export function DigitalServices({ slug, testStatus }) {
 
             {isPhoneService && operators.length > 1 && (
               <div className="ppob-provider-row">
-                <span className="commerce-muted" style={{ fontSize: 12 }}>
-                  Operator:
-                </span>
+                <span className="commerce-muted ppob-op-label">Operator:</span>
                 <div className="ppob-provider-pills">
                   {operators.map((entry) => (
                     <button
@@ -1843,10 +2024,14 @@ export function DigitalServices({ slug, testStatus }) {
 
             <div className="ppob-step">
               <span className="ppob-step-label">
-                {isEwallet || isGame ? "3. " : "2. "}Pilih nominal{" "}
+                {isBrandSelectable ? "3. " : "2. "}Pilih nominal{" "}
                 {activeOperator ? `(${activeOperator})` : ""}
               </span>
-              {!showProductsGrid ? (
+              {brandLoading ? (
+                <p role="status" className="commerce-muted">
+                  Memuat daftar produk {activeBrand?.name || ""}...
+                </p>
+              ) : !showProductsGrid ? (
                 <div className="ppob-prompt-box">
                   <p>
                     {isPln
@@ -1854,30 +2039,26 @@ export function DigitalServices({ slug, testStatus }) {
                       : "Masukkan nomor HP terlebih dahulu (minimal 4 digit, mis. 0812) agar sistem otomatis mendeteksi operator dan menampilkan pilihan nominal."}
                   </p>
                 </div>
+              ) : filteredProducts.length === 0 ? (
+                <div className="ppob-prompt-box">
+                  <p>Produk untuk {activeOperator || title} sedang kosong. Pilih layanan/brand lain.</p>
+                </div>
               ) : (
                 <div className="ppob-grid" role="radiogroup" aria-label="Pilih nominal">
-                  {(() => {
-                    const bestByKey = new Map();
-                    for (const row of filteredProducts) {
-                      const key = `${row.operator || ""}::${row.name.toLowerCase().trim()}`;
-                      const prev = bestByKey.get(key);
-                      if (!prev || row.price < prev.price) bestByKey.set(key, row);
-                    }
-                    return [...bestByKey.values()].map((row) => (
-                      <button
-                        key={row.code}
-                        type="button"
-                        role="radio"
-                        aria-checked={selected === row.code}
-                        className={`ppob-card${selected === row.code ? " is-selected" : ""}`}
-                        onClick={() => setSelected(row.code)}
-                      >
-                        <span className="ppob-card-op">{row.operator || title}</span>
-                        <strong className="ppob-card-name">{row.name}</strong>
-                        <span className="ppob-card-price">{formatMoney(row.price)}</span>
-                      </button>
-                    ));
-                  })()}
+                  {filteredProducts.map((row) => (
+                    <button
+                      key={row.code}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected === row.code}
+                      className={`ppob-card${selected === row.code ? " is-selected" : ""}`}
+                      onClick={() => setSelected(row.code)}
+                    >
+                      <span className="ppob-card-op">{row.typeName || row.operator || title}</span>
+                      <strong className="ppob-card-name">{row.name}</strong>
+                      <span className="ppob-card-price">{formatMoney(row.price)}</span>
+                    </button>
+                  ))}
                 </div>
               )}
             </div>
@@ -1895,7 +2076,7 @@ export function DigitalServices({ slug, testStatus }) {
               </div>
               <button
                 className="button button-primary"
-                disabled={!selected || !recipient}
+                disabled={!canSubmitOrder}
               >
                 Periksa pesanan
               </button>
@@ -1905,10 +2086,14 @@ export function DigitalServices({ slug, testStatus }) {
         {confirmation && (
           <div className="digital-confirm">
             <p>
-              Produk: <strong>{product?.name}</strong>
+              Produk: <strong>{product?.operator ? `${product.operator} · ` : ""}{product?.name}</strong>
             </p>
             <p>
-              Nomor tujuan: <strong>{confirmation.recipient}</strong>
+              Tujuan:{" "}
+              <strong>
+                {confirmation.recipient}
+                {confirmation.recipientZone ? ` (${confirmation.recipientZone})` : ""}
+              </strong>
             </p>
             <p>
               Total pembayaran: <strong>{formatMoney(confirmation.amount)}</strong>
@@ -1949,7 +2134,7 @@ export function DigitalServices({ slug, testStatus }) {
                               >
                                 <img
                                   className="payment-logo-img"
-                                  src={`/payments/${m.id}.svg`}
+                                  src={`/payments/${m.id}.svg?v=20261214`}
                                   alt=""
                                   width="62"
                                   height="30"
@@ -1997,6 +2182,7 @@ export function DigitalServices({ slug, testStatus }) {
                         "lsa-ppob-draft:" + category,
                         JSON.stringify({
                           recipient: confirmation.recipient,
+                          recipientZone: confirmation.recipientZone || "",
                           code: confirmation.code,
                         }),
                       );
@@ -2014,7 +2200,7 @@ export function DigitalServices({ slug, testStatus }) {
                 type="button"
                 onClick={() => {
                   setConfirmation(null);
-                  loadProducts().catch((error) => setMessage(error.message));
+                  loadProducts(activeBrandId).catch((error) => setMessage(error.message));
                 }}
               >
                 Kembali edit

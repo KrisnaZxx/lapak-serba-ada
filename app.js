@@ -430,8 +430,13 @@ function renderCatalog(append = false) {
       ? "Pilihan produk"
       : "Produk serupa";
     const items = lastImageSearch.products || [];
-    grid.innerHTML = items.map((p) => card(p)).join("");
-    get("#catalog-count").textContent = `${items.length} produk ditampilkan`;
+    rememberProducts(items);
+    pages.delete(grid);
+    grid.innerHTML = items.length
+      ? items.map((p, i) => productMarkup(p, i < 3)).join("")
+      : '<div class="empty-state"><p>Tidak ada produk yang cocok dengan gambar ini.</p></div>';
+    const countEl = get("#catalog-count");
+    if (countEl) countEl.textContent = `${items.length} produk ditampilkan`;
     get("#load-more").hidden = true;
     return;
   }
@@ -2426,34 +2431,53 @@ get("#image-search-banner")?.addEventListener("click", (event) => {
   const fileInput = get("#image-search-file");
   const camInput = get("#image-search-camera");
   const dropzone = get("#image-search-dropzone");
+  const actionsWrap = modal.querySelector(".image-search-actions");
+  const hintText = modal.querySelector(".camera-hint-text");
   const previewWrap = get("#image-search-preview-wrap");
   const previewImg = get("#image-search-preview");
   const statusEl = get("#image-search-status");
+  const retryBtn = get("#image-search-retry-btn");
   if (!btn || !modal) return;
 
-  const closeModal = () => {
-    modal.hidden = true;
-    previewWrap.hidden = true;
+  const resetPicker = () => {
+    if (dropzone) dropzone.hidden = false;
+    if (actionsWrap) actionsWrap.hidden = false;
+    if (hintText) hintText.hidden = false;
+    if (previewWrap) previewWrap.hidden = true;
+    if (retryBtn) retryBtn.hidden = true;
     statusEl.textContent = "";
     statusEl.className = "";
   };
 
+  const closeModal = () => {
+    modal.hidden = true;
+    resetPicker();
+  };
+
+  let uploadSeq = 0;
   async function processFile(file) {
     if (!file) return;
+    const seq = ++uploadSeq;
     if (file.size > 6 * 1024 * 1024) {
       previewWrap.hidden = false;
       statusEl.className = "field-warning";
       statusEl.textContent = "Ukuran foto maksimal 6 MB.";
+      if (retryBtn) retryBtn.hidden = false;
       return;
     }
     const previewUrl = URL.createObjectURL(file);
+    if (dropzone) dropzone.hidden = true;
+    if (actionsWrap) actionsWrap.hidden = true;
+    if (hintText) hintText.hidden = true;
+    if (retryBtn) retryBtn.hidden = true;
     previewImg.src = previewUrl;
     previewWrap.hidden = false;
     statusEl.className = "";
     statusEl.textContent = "Mencari produk yang cocok...";
     try {
-      const response = await fetch("/api/catalog/image-search", {
+      const response = await fetch("/api/catalog/image-search?t=" + Date.now(), {
         method: "POST",
+        cache: "no-store",
         headers: {
           "Content-Type": file.type || "image/jpeg",
           "X-Image-Hint": encodeURIComponent(file.name || ""),
@@ -2462,9 +2486,14 @@ get("#image-search-banner")?.addEventListener("click", (event) => {
         signal: AbortSignal.timeout(22000),
       });
       const result = await response.json().catch(() => ({}));
+      if (seq !== uploadSeq) return;
       if (!response.ok)
         throw new Error(result.error || "Foto tidak dapat diproses.");
+      if (lastImageSearch?.previewUrl) {
+        try { URL.revokeObjectURL(lastImageSearch.previewUrl); } catch {}
+      }
       lastImageSearch = {
+        id: Date.now(),
         previewUrl,
         query: result.query || "Produk serupa",
         keywords: result.keywords || [],
@@ -2472,24 +2501,31 @@ get("#image-search-banner")?.addEventListener("click", (event) => {
         fallback: Boolean(result.fallback),
         products: result.products || [],
       };
+      query = "";
+      activeCategory = "Semua";
+      searchType = "products";
+      const searchInput = get("#search-input");
+      if (searchInput) searchInput.value = "";
+      pages.delete(get("#product-grid"));
       closeModal();
-      const targetUrl = "/search?image=1";
-      if (currentPath() + location.search !== targetUrl) {
-        navigate(targetUrl);
-      } else {
-        renderRoute();
-      }
+      const targetUrl = "/search?image=1&sid=" + lastImageSearch.id;
+      navigate(targetUrl, { replace: currentPath() === "/search" });
+      renderRoute();
       renderImageSearchBanner();
       renderCatalog();
     } catch (error) {
+      if (seq !== uploadSeq) return;
       statusEl.className = "field-warning";
       statusEl.textContent = error.message;
+      if (retryBtn) retryBtn.hidden = false;
     }
   }
 
   btn.addEventListener("click", () => {
+    resetPicker();
     modal.hidden = false;
   });
+  retryBtn?.addEventListener("click", resetPicker);
   closeBtn?.addEventListener("click", closeModal);
   modal.addEventListener("click", (event) => {
     if (event.target === modal) closeModal();

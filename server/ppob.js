@@ -12,31 +12,96 @@ import {
 } from "./midtrans.js";
 
 export const ppob = Router();
-const categories = ["PULSA", "DATA", "PLN_PRA", "EWALLET", "GAME"];
+const categories = [
+  "PULSA",
+  "DATA",
+  "PLN_PRA",
+  "EWALLET",
+  "GAME",
+  "GIFT_CARD",
+  "SOCIAL",
+  "APP",
+];
 const categorySlug = {
   PULSA: "pulsa",
   DATA: "paket-data",
   PLN_PRA: "token-pln",
   EWALLET: "ewallet",
   GAME: "game",
+  GIFT_CARD: "gift-card",
+  SOCIAL: "social",
+  APP: "aplikasi",
 };
+const meloCategorySlugByApp = {
+  PULSA: "pulsa",
+  DATA: "pulsa",
+  PLN_PRA: "pln",
+  EWALLET: "ewallet",
+  GAME: "game",
+  GIFT_CARD: "gift-card",
+  SOCIAL: "social",
+  APP: "aplikasi-langganan",
+};
+const popularBrandPatterns = {
+  PULSA: [/^telkomsel/i, /^indosat/i, /^xl$/i, /^axis/i, /^3$/i, /^smartfren/i, /^by\.?u/i],
+  DATA: [/^telkomsel/i, /^indosat/i, /^xl$/i, /^axis/i, /^3 data|^3$/i, /^smartfren/i, /^by\.?u/i],
+  PLN_PRA: [/^pln/i],
+  EWALLET: [/^dana$/i, /^gopay customer/i, /^ovo$/i, /^shopeepay customer/i, /^linkaja/i, /^astrapay/i, /^doku$/i, /^grab customer/i, /^maxim customer/i, /^sakuku/i, /^i\.?saku/i],
+  GAME: [
+    /^mobile legends \(id\)/i,
+    /^free fire \(id\)/i,
+    /^free fire \(global\)/i,
+    /^pubg mobile/i,
+    /^genshin impact/i,
+    /^valorant/i,
+    /^honor of kings/i,
+    /^roblox/i,
+    /^honkai/i,
+    /^call of duty/i,
+    /^arena breakout/i,
+    /^fc mobile/i,
+  ],
+  GIFT_CARD: [
+    /^google play \(id\)/i,
+    /^app store.*\(id\)/i,
+    /^garena shells.*\(id\)/i,
+    /^steam/i,
+    /^playstation/i,
+    /^xbox/i,
+    /^roblox/i,
+    /^valorant/i,
+    /^amazon/i,
+  ],
+  SOCIAL: [
+    /^telegram premium/i,
+    /^telegram stars/i,
+    /^bigo live$/i,
+    /^poppo live/i,
+    /^chamet/i,
+    /^zepeto/i,
+    /^likee/i,
+    /^yalla/i,
+  ],
+  APP: [/^discord nitro/i, /^exitlag/i],
+};
+
 export const ppobPrefix = "ppob-";
 export function ppobIdFromPayment(orderId) {
   if (typeof orderId !== "string" || !orderId.startsWith(ppobPrefix)) return null;
   const id = orderId.slice(ppobPrefix.length);
   return uuid.test(id) ? id : null;
 }
+
 const apiKey = process.env.MELO_API_KEY;
 const secretKey = process.env.MELO_SECRET_KEY;
 const webhookSecret = process.env.MELO_WEBHOOK_SECRET || "";
 const ready = Boolean(apiKey && secretKey);
-// Midtrans di aplikasi ini selalu mode sandbox (uang uji), sedangkan MeloStore
-// memotong deposit asli. Selama itu berlaku, pembelian PPOB dibatasi untuk admin
-// kecuali PPOB_OPEN=1 diset secara sadar.
 const ppobOpen = process.env.PPOB_OPEN === "1";
 const base = process.env.MELO_API_BASE || "https://api.melostore.id/api/v1/h2h";
 const hold = (id) => "ppob:" + id;
-let catalogCache = { expires: 0, byCategory: null };
+
+let categoriesCache = { expires: 0, brands: [] };
+const brandProductsCache = new Map(); // brandId -> { expires, items, forms }
 
 async function provider(path, data) {
   return fetch(base + path, {
@@ -53,18 +118,6 @@ async function provider(path, data) {
   });
 }
 
-function inferOperator(skuCode, name) {
-  const text = `${skuCode || ""} ${name || ""}`.toLowerCase();
-  if (/(^|[^a-z])(tsel|telkomsel|simpati|as\b)/.test(text)) return "Telkomsel";
-  if (/(^|[^a-z])(byu|by\.u)/.test(text)) return "by.U";
-  if (/(^|[^a-z])(isat|indosat|im3|mentari)/.test(text)) return "Indosat";
-  if (/(^|[^a-z])(xl|xrs|xla|xlp)/.test(text)) return "XL";
-  if (/(^|[^a-z])(axis|axs)/.test(text)) return "Axis";
-  if (/(^|[^a-z])(tri|three|3id)/.test(text)) return "Tri";
-  if (/(^|[^a-z])(sf|smartfren|smart)/.test(text)) return "Smartfren";
-  return "Lainnya";
-}
-
 function mapMeloStatus(rawStatus) {
   const s = String(rawStatus || "").toLowerCase();
   if (["pending", "processing", "waiting", "queued", "in_progress"].includes(s))
@@ -77,111 +130,291 @@ function mapMeloStatus(rawStatus) {
   return null;
 }
 
-function inferEwallet(skuCode, name, typeName) {
-  const text = `${skuCode || ""} ${name || ""} ${typeName || ""}`.toLowerCase();
-  if (/dana/.test(text)) return "DANA";
-  if (/gopay|gojek/.test(text)) return "GoPay";
-  if (/ovo/.test(text)) return "OVO";
-  if (/shopee/.test(text)) return "ShopeePay";
-  if (/linkaja/.test(text)) return "LinkAja";
-  return "";
+function normalizePhoneOperator(brandName) {
+  const s = String(brandName || "").trim();
+  if (/^3\b|three|tri/i.test(s)) return "Tri";
+  if (/telkomsel/i.test(s)) return "Telkomsel";
+  if (/by\.?u/i.test(s)) return "by.U";
+  if (/indosat/i.test(s)) return "Indosat";
+  if (/^xl\b/i.test(s)) return "XL";
+  if (/axis/i.test(s)) return "Axis";
+  if (/smartfren/i.test(s)) return "Smartfren";
+  return s;
 }
 
-function inferGame(skuCode, name, typeName) {
-  const text = `${skuCode || ""} ${name || ""} ${typeName || ""}`.toLowerCase();
-  if (/^ml|mobile legend/.test(text)) return "Mobile Legends";
-  if (/^ff|free fire/.test(text)) return "Free Fire";
-  if (/pubg/.test(text)) return "PUBG Mobile";
-  if (/valorant|^val/.test(text)) return "Valorant";
-  if (/genshin|^gi/.test(text)) return "Genshin Impact";
-  if (/roblox/.test(text)) return "Roblox";
-  return "";
+function brandRank(category, name) {
+  const patterns = popularBrandPatterns[category] || [];
+  const idx = patterns.findIndex((re) => re.test(name));
+  return idx === -1 ? 999 : idx;
 }
 
-async function priceList(category, fresh = false) {
-  if (!fresh && catalogCache.byCategory && catalogCache.expires > Date.now()) {
-    return catalogCache.byCategory[category] || [];
+async function fetchCategoriesIndex(fresh = false) {
+  if (!fresh && categoriesCache.brands.length && categoriesCache.expires > Date.now()) {
+    return categoriesCache.brands;
   }
-  const response = await provider("/pricelists");
+  const response = await provider("/pricelists/categories");
   const result = await response.json().catch(() => null);
   const rows = Array.isArray(result?.data) ? result.data : null;
   if (!response.ok || !rows)
-    fail(502, "Daftar harga MeloStore belum dapat dimuat.");
+    fail(502, "Daftar kategori MeloStore belum dapat dimuat.");
+  const brands = rows
+    .filter((b) => Number.isInteger(b?.brand_id) && b?.name && b?.category?.slug)
+    .map((b) => ({
+      id: b.brand_id,
+      name: String(b.name).trim(),
+      slug: String(b.slug || "").trim(),
+      categorySlug: String(b.category.slug || "").trim(),
+      categoryName: String(b.category.name || "").trim(),
+      types: Array.isArray(b.type)
+        ? b.type.map((t) => ({ id: t.id, name: String(t.name || "").trim() }))
+        : [],
+    }));
+  categoriesCache = { expires: Date.now() + 15 * 60000, brands };
+  return brands;
+}
 
-  const pulsa = [];
-  const data = [];
-  const pln = [];
-  const ewallet = [];
-  const game = [];
+function filterBrandsForCategory(allBrands, category) {
+  const targetSlug = meloCategorySlugByApp[category];
+  let list = allBrands.filter((b) => b.categorySlug === targetSlug);
+  if (category === "PULSA") {
+    list = list.filter(
+      (b) =>
+        !/digi|umobile/i.test(b.name) &&
+        b.types.some((t) => /airtime|pulsa|top up/i.test(t.name)),
+    );
+  } else if (category === "DATA") {
+    list = list.filter(
+      (b) =>
+        !/digi|umobile/i.test(b.name) &&
+        (b.types.some((t) => /data|internet|happy|paket|combo/i.test(t.name)) ||
+          /data/i.test(b.name)),
+    );
+  }
+  return list
+    .map((b) => ({
+      id: b.id,
+      name:
+        category === "PULSA" || category === "DATA"
+          ? normalizePhoneOperator(b.name)
+          : b.name,
+      rawName: b.name,
+      types: b.types,
+    }))
+    .sort(
+      (a, b) =>
+        brandRank(category, a.rawName) - brandRank(category, b.rawName) ||
+        a.name.localeCompare(b.name),
+    );
+}
+
+function normalizeInquiryForm(rawForm) {
+  if (!rawForm || !Array.isArray(rawForm.fields) || !rawForm.fields.length)
+    return null;
+  const fields = rawForm.fields.slice(0, 3).map((f, idx) => {
+    const rawKey = String(f.key || "").toLowerCase();
+    const isZone =
+      rawKey.includes("zone") ||
+      rawKey.includes("server") ||
+      (idx === 1 && !rawKey.includes("target"));
+    return {
+      role: isZone ? "zone" : idx === 0 ? "target" : "extra",
+      key: String(f.key || (isZone ? "zone" : "target")),
+      name: String(f.name || (isZone ? "Zone / Server" : "ID / Nomor Tujuan")),
+      type:
+        f.type === "select"
+          ? "select"
+          : f.type === "email"
+            ? "email"
+            : f.type === "numeric" || f.type === "number"
+              ? "numeric"
+              : "text",
+      required: f.required !== false,
+      placeholder: String(f.placeholder || f.name || ""),
+      options: Array.isArray(f.options)
+        ? f.options
+            .map((o) =>
+              typeof o === "string"
+                ? { label: o, value: o }
+                : { label: String(o.label ?? o.value ?? ""), value: String(o.value ?? o.label ?? "") },
+            )
+            .filter((o) => o.value)
+        : [],
+    };
+  });
+  const notice =
+    typeof rawForm.notice === "string"
+      ? rawForm.notice
+      : rawForm.notice?.id || rawForm.notice?.en || "";
+  return { fields, notice };
+}
+
+async function fetchBrandCatalog(brandId, fresh = false) {
+  const key = Number(brandId);
+  const cached = brandProductsCache.get(key);
+  if (!fresh && cached && cached.expires > Date.now()) return cached;
+
+  const response = await provider(`/pricelists?brand_id=${encodeURIComponent(key)}`);
+  const result = await response.json().catch(() => null);
+  const rows = Array.isArray(result?.data) ? result.data : null;
+  if (!response.ok || !rows)
+    fail(502, "Daftar produk MeloStore belum dapat dimuat.");
+
+  const rawForms = result?.meta?.inquiry_forms || {};
+  const forms = {};
+  for (const [fk, fv] of Object.entries(rawForms)) {
+    const norm = normalizeInquiryForm(fv);
+    if (norm) forms[fk] = norm;
+  }
+
+  const items = [];
   for (const row of rows) {
     if (row?.status !== "active") continue;
     const code = typeof row.sku_code === "string" ? row.sku_code.trim() : "";
     const name = typeof row.name === "string" ? row.name.trim() : "";
     const price = Math.ceil(Number(row.price));
-    if (!code || !name || !Number.isSafeInteger(price) || price <= 0 || price > 10_000_000)
+    if (!code || !name || !Number.isSafeInteger(price) || price <= 0 || price > 25_000_000)
       continue;
-    const cat = String(row.category_name || "");
-    const type = String(row.type_name || "");
-    if (cat === "PLN") {
-      if (/prepaid|token/i.test(type) || /pln/i.test(name)) {
-        pln.push({ code, name, operator: "PLN", price });
-      }
-    } else if (/pulsa|airtime/i.test(cat)) {
-      const operator = inferOperator(code, name);
-      if (/airtime/i.test(type) || /^pulsa\b/i.test(name)) {
-        pulsa.push({ code, name, operator, price });
-      } else {
-        data.push({ code, name, operator, price });
-      }
-    } else if (/ewallet/i.test(cat)) {
-      const operator = inferEwallet(code, name, type);
-      if (operator) ewallet.push({ code, name, operator, price });
-    } else if (cat === "Game") {
-      const operator = inferGame(code, name, type);
-      if (operator) game.push({ code, name, operator, price });
-    }
+    items.push({
+      code,
+      name,
+      price,
+      brandId: Number(row.brand_id || key),
+      typeName: String(row.type_name || "").trim(),
+      categoryName: String(row.category_name || "").trim(),
+      description: row.h2h_description || row.description || "",
+      formKey: row.inquiry_form_key || "",
+    });
   }
-  const sortFn = (a, b) =>
-    (a.operator || "").localeCompare(b.operator || "") || a.price - b.price;
-  const dedupeBest = (list, limitPerOp = 18) => {
-    const best = new Map();
-    for (const item of list) {
-      const key = `${item.operator}::${item.name.toLowerCase()}`;
-      const prev = best.get(key);
-      if (!prev || item.price < prev.price) best.set(key, item);
+
+  const entry = { expires: Date.now() + 5 * 60000, items, forms };
+  brandProductsCache.set(key, entry);
+  return entry;
+}
+
+function dedupeItems(list, limit = 60) {
+  const best = new Map();
+  for (const item of list) {
+    const k = `${item.operator || ""}::${item.typeName || ""}::${item.name.toLowerCase()}`;
+    const prev = best.get(k);
+    if (!prev || item.price < prev.price) best.set(k, item);
+  }
+  return [...best.values()]
+    .sort((a, b) => (a.operator || "").localeCompare(b.operator || "") || a.price - b.price)
+    .slice(0, limit);
+}
+
+async function loadCategoryProducts(category, requestedBrandId = null, fresh = false) {
+  const allBrands = await fetchCategoriesIndex(fresh);
+  const brands = filterBrandsForCategory(allBrands, category);
+
+  // Deduplicate operator names for PULSA/DATA (e.g. "3" + "3 Data Happy" -> "Tri")
+  if (category === "PULSA" || category === "DATA") {
+    const selectedBrands = requestedBrandId
+      ? brands.filter((b) => b.id === Number(requestedBrandId))
+      : brands;
+    const catalogs = await Promise.all(
+      selectedBrands.map(async (b) => ({
+        brand: b,
+        data: await fetchBrandCatalog(b.id, fresh).catch(() => ({ items: [], forms: {} })),
+      })),
+    );
+    const products = [];
+    let inquiryForm = null;
+    for (const { brand, data } of catalogs) {
+      for (const item of data.items) {
+        const isAirtime =
+          /airtime|pulsa/i.test(item.typeName) || /^pulsa\b/i.test(item.name);
+        if (category === "PULSA" && !isAirtime) continue;
+        if (category === "DATA" && isAirtime) continue;
+        if (!inquiryForm && item.formKey && data.forms[item.formKey]) {
+          inquiryForm = data.forms[item.formKey];
+        }
+        products.push({
+          code: item.code,
+          name: item.name,
+          operator: brand.name,
+          brandId: brand.id,
+          typeName: item.typeName,
+          price: item.price,
+          description: item.description,
+        });
+      }
     }
-    const perOp = new Map();
+    // Keep up to 18 per operator sorted by price
+    const byOp = new Map();
     const out = [];
-    for (const item of [...best.values()].sort(sortFn)) {
-      const c = perOp.get(item.operator) || 0;
-      if (c >= limitPerOp) continue;
-      perOp.set(item.operator, c + 1);
+    for (const item of dedupeItems(products, 300)) {
+      const c = byOp.get(item.operator) || 0;
+      if (c >= 18) continue;
+      byOp.set(item.operator, c + 1);
       out.push(item);
     }
-    return out;
+    return {
+      brands: brands.map((b) => ({ id: b.id, name: b.name })),
+      activeBrandId: requestedBrandId ? Number(requestedBrandId) : null,
+      inquiryForm,
+      products: out,
+    };
+  }
+
+  // Single-brand-at-a-time for PLN_PRA, EWALLET, GAME, GIFT_CARD, SOCIAL, APP
+  const activeBrand =
+    brands.find((b) => b.id === Number(requestedBrandId)) || brands[0] || null;
+  if (!activeBrand) {
+    return { brands: [], activeBrandId: null, inquiryForm: null, products: [] };
+  }
+  const cat = await fetchBrandCatalog(activeBrand.id, fresh);
+  const products = dedupeItems(
+    cat.items.map((item) => ({
+      code: item.code,
+      name: item.name,
+      operator: activeBrand.name,
+      brandId: activeBrand.id,
+      typeName: item.typeName,
+      price: item.price,
+      description: item.description,
+      formKey: item.formKey,
+    })),
+    80,
+  );
+  const primaryFormKey = products[0]?.formKey || Object.keys(cat.forms)[0] || "";
+  const inquiryForm = cat.forms[primaryFormKey] || Object.values(cat.forms)[0] || null;
+
+  return {
+    brands: brands.map((b) => ({ id: b.id, name: b.name })),
+    activeBrandId: activeBrand.id,
+    inquiryForm,
+    products: products.map(({ formKey: _fk, ...rest }) => rest),
   };
-  const byCategory = {
-    PULSA: dedupeBest(pulsa, 14),
-    DATA: dedupeBest(data, 14),
-    PLN_PRA: dedupeBest(pln, 12),
-    EWALLET: dedupeBest(ewallet, 12),
-    GAME: dedupeBest(game, 12),
-  };
-  catalogCache = { expires: Date.now() + 5 * 60000, byCategory };
-  return byCategory[category] || [];
 }
 
 ppob.get("/products", async (req, res) => {
   const category = req.query.category;
   if (!categories.includes(category)) fail(400, "Pilih layanan digital.");
+  const brandId = req.query.brandId ? Number(req.query.brandId) : null;
+  if (brandId !== null && (!Number.isInteger(brandId) || brandId < 1))
+    fail(400, "Brand tidak valid.");
+  const methods = [
+    { id: "wallet", label: "Saldo Wallet", group: "ewallet" },
+    ...(midtransReady ? paymentMethods : []),
+  ];
+  if (!ready) {
+    return res.json({
+      available: false,
+      midtransReady,
+      methods,
+      brands: [],
+      activeBrandId: null,
+      inquiryForm: null,
+      products: [],
+    });
+  }
+  const data = await loadCategoryProducts(category, brandId, false);
   res.json({
-    available: ready,
+    available: true,
     midtransReady,
-    methods: [
-      { id: "wallet", label: "Saldo Wallet", group: "ewallet" },
-      ...(midtransReady ? paymentMethods : []),
-    ],
-    products: ready ? await priceList(category) : [],
+    methods,
+    ...data,
   });
 });
 
@@ -222,7 +455,7 @@ async function saveResult(id, payload, definitiveFailure = false) {
     await postTransfers(client, entries);
     await client.query(
       `UPDATE lapakserbada.ppob_orders SET status=$2,provider_id=COALESCE($3,provider_id),
-      serial_number=COALESCE($4,serial_number),checked_at=now() WHERE id=$1`,
+      serial_number=COALESCE(NULLIF($4,''),serial_number),checked_at=now() WHERE id=$1`,
       [id, state, providerId ? String(providerId) : null, sn ? String(sn) : null],
     );
     if (state !== "pending")
@@ -234,28 +467,25 @@ async function saveResult(id, payload, definitiveFailure = false) {
           ? order.product_name + " berhasil diproses."
           : "Transaksi " +
               order.product_name +
-              " berakhir. Saldo kembali ke Wallet.",
+              " gagal diproses. Saldo kembali ke Wallet.",
       );
     return state;
   });
 }
 
-function parseMeloTarget(category, recipient) {
+function parseMeloTarget(recipient) {
   const raw = String(recipient || "").trim();
-  if (category === "GAME") {
-    const paren = /^([A-Za-z0-9_.-]+)\s*\(([A-Za-z0-9_.-]+)\)$/.exec(raw);
-    if (paren) return { customer_target: paren[1], customer_target_zone: paren[2] };
-    const spaced = /^([A-Za-z0-9_.-]+)\s+([A-Za-z0-9_.-]+)$/.exec(raw);
-    if (spaced) return { customer_target: spaced[1], customer_target_zone: spaced[2] };
+  const paren = /^(.+?)\s*\(([^()]+)\)$/.exec(raw);
+  if (paren) {
+    return {
+      customer_target: paren[1].trim(),
+      customer_target_zone: paren[2].trim(),
+    };
   }
   return { customer_target: raw };
 }
 
 async function sendOrder(order) {
-  // Klaim pengiriman secara atomik: mencegah dua pengiriman bersamaan dan
-  // menandai apakah ini pengiriman pertama. Hanya penolakan pada pengiriman
-  // pertama yang boleh dianggap gagal final (refund). Penolakan pada kirim ulang
-  // bisa berarti "buyer_trx_id sudah dipakai" padahal transaksi pertama diproses.
   const {
     rows: [claim],
   } = await query(
@@ -269,7 +499,7 @@ async function sendOrder(order) {
     [order.id],
   );
   if (!claim) return "pending";
-  const target = parseMeloTarget(order.category, order.recipient);
+  const target = parseMeloTarget(order.recipient);
   const response = await provider("/transaction", {
     sku_code: order.product_code,
     ...target,
@@ -291,7 +521,22 @@ async function sendOrder(order) {
     );
   }
   try {
-    if (accepted) return await saveResult(order.id, data);
+    if (accepted) {
+      const saved = await saveResult(order.id, data);
+      // MeloStore sandbox & fast orders settle within ~1.5s after queuing
+      if (saved === "pending") {
+        await new Promise((r) => setTimeout(r, 1800));
+        const polled = await provider(
+          "/transaction/" + encodeURIComponent(order.id),
+        ).catch(() => null);
+        if (polled?.ok) {
+          const pollJson = await polled.json().catch(() => null);
+          const pollData = pollJson?.data || pollJson;
+          if (pollData?.status) return await saveResult(order.id, pollData);
+        }
+      }
+      return saved;
+    }
     if (claim.first && [400, 402, 404, 422].includes(response.status))
       return await saveResult(order.id, null, true);
   } catch (error) {
@@ -390,7 +635,7 @@ ppob.post("/orders/:id/check", async (req, res) => {
   const user = await needUser(req);
   if (!ready) fail(503, "Layanan digital belum tersedia.");
   if (!uuid.test(req.params.id)) fail(404, "Transaksi tidak ditemukan.");
-  await limit("ppob-check:" + user.id, 20, 15);
+  await limit("ppob-check:" + user.id, 30, 15);
   const {
     rows: [order],
   } = await query(
@@ -411,6 +656,7 @@ ppob.post("/orders", async (req, res) => {
   const user = await needUser(req);
   if (!ready) fail(503, "Layanan digital belum tersedia.");
   const { id, category, code, amount } = req.body || {};
+  const brandId = req.body?.brandId ? Number(req.body.brandId) : null;
   const requestedMethod = clean(req.body?.method || "wallet", 32) || "wallet";
   const validMethod =
     requestedMethod === "wallet" ||
@@ -419,30 +665,36 @@ ppob.post("/orders", async (req, res) => {
   if (requestedMethod !== "wallet" && !midtransReady)
     fail(503, "Pembayaran Midtrans belum tersedia.");
 
-  const recipient = clean(req.body?.recipient, 32);
-  const recipientPattern =
+  const rawRecipient = clean(req.body?.recipient, 64);
+  const rawZone = clean(req.body?.recipientZone || "", 32);
+  const storedRecipient = rawZone ? `${rawRecipient} (${rawZone})` : rawRecipient;
+
+  const validTarget =
     category === "PLN_PRA"
-      ? /^\d{11,12}$/
-      : category === "GAME"
-        ? /^[A-Za-z0-9_.\-() ]{4,32}$/
-        : /^08\d{7,12}$/;
+      ? /^\d{11,12}$/.test(rawRecipient)
+      : category === "PULSA" || category === "DATA"
+        ? /^08\d{7,12}$/.test(rawRecipient)
+        : category === "EWALLET"
+          ? /^[A-Za-z0-9_.\-+@ ]{5,32}$/.test(rawRecipient)
+          : /^[A-Za-z0-9_.\-+@() ]{2,64}$/.test(rawRecipient);
+
   if (
     typeof id !== "string" ||
     !uuid.test(id) ||
     !categories.includes(category) ||
-    !recipientPattern.test(recipient) ||
+    !validTarget ||
+    storedRecipient.length > 96 ||
     typeof code !== "string" ||
     !code ||
     code.length > 100
   )
-    fail(400, "Periksa produk dan nomor tujuan.");
+    fail(400, "Periksa produk dan data tujuan.");
   if (!ppobOpen && user.role !== "admin")
     fail(403, "Layanan digital sedang dalam uji coba terbatas.");
   await limit("purchase-ppob:" + user.id, 12, 15);
 
-  // Ambil katalog di luar transaksi DB agar koneksi tidak tertahan saat
-  // menunggu API penyedia (hingga 18 detik).
-  const products = await priceList(category, false);
+  const catalogData = await loadCategoryProducts(category, brandId, false);
+  const product = catalogData.products.find((item) => item.code === code);
 
   const createdOrder = await transaction(async (client) => {
     const {
@@ -454,7 +706,7 @@ ppob.post("/orders", async (req, res) => {
     if (existing) {
       if (
         existing.customer !== user.id ||
-        existing.recipient !== recipient ||
+        existing.recipient !== storedRecipient ||
         existing.product_code !== code ||
         existing.price !== amount ||
         existing.payment_method !== requestedMethod
@@ -462,7 +714,6 @@ ppob.post("/orders", async (req, res) => {
         fail(409, "Rincian transaksi sudah berubah.");
       return { existed: true, order: existing };
     }
-    const product = products.find((item) => item.code === code);
     if (!product || amount !== product.price)
       fail(409, "Harga atau produk berubah. Pilih kembali dari daftar.");
     const initialStatus = requestedMethod === "wallet" ? "pending" : "unpaid";
@@ -475,9 +726,9 @@ ppob.post("/orders", async (req, res) => {
         id,
         user.id,
         code,
-        product.name,
+        `${product.operator ? product.operator + " · " : ""}${product.name}`.slice(0, 120),
         category,
-        recipient,
+        storedRecipient,
         amount,
         initialStatus,
         requestedMethod,
@@ -494,14 +745,18 @@ ppob.post("/orders", async (req, res) => {
 
   if (requestedMethod === "wallet") {
     const result = !createdOrder.existed
-      ? await sendOrder({ id, category, product_code: code, recipient })
+      ? await sendOrder({
+          id,
+          category,
+          product_code: code,
+          recipient: storedRecipient,
+        })
       : createdOrder.order.status;
     return res
       .status(createdOrder.existed ? 200 : 201)
       .json({ id, status: result, method: "wallet" });
   }
 
-  // Midtrans Snap payment flow for PPOB
   if (createdOrder.existed && createdOrder.order.status !== "unpaid") {
     return res.status(200).json({
       id,
@@ -593,7 +848,7 @@ export async function reconcilePpobOrders() {
     await query(`UPDATE lapakserbada.ppob_orders SET checked_at=now() WHERE id IN (
     SELECT id FROM lapakserbada.ppob_orders
     WHERE (status='unpaid' AND (checked_at IS NULL OR checked_at<now()-interval '1 minute'))
-      OR (status='pending' AND (checked_at IS NULL OR checked_at<now()-interval '2 minutes'))
+      OR (status='pending' AND (checked_at IS NULL OR checked_at<now()-interval '1 minute'))
       OR (status='successful' AND provider_id IS NOT NULL AND created_at>now()-interval '7 days'
         AND (checked_at IS NULL OR checked_at<now()-interval '1 hour'))
     ORDER BY checked_at NULLS FIRST LIMIT 10 FOR UPDATE SKIP LOCKED) RETURNING *`);

@@ -3292,7 +3292,7 @@ function PaymentLogo({ id }) {
       <span className="payment-logo-badge" aria-hidden="true">
         <img
           className="payment-logo-img"
-          src={`/payments/${id}.svg`}
+          src={`/payments/${id}.svg?v=20261214`}
           alt=""
           width="62"
           height="30"
@@ -3307,6 +3307,114 @@ function PaymentLogo({ id }) {
       PAY
     </span>
   );
+}
+
+function notifMeta(notice) {
+  const key = String(notice?.event_key || "").toLowerCase();
+  const msg = String(notice?.message || "").toLowerCase();
+  if (key.startsWith("ppob:") || msg.includes("pulsa") || msg.includes("pln") || msg.includes("transaksi digital")) {
+    return { title: "Transaksi Digital", kind: "ppob" };
+  }
+  if (key.startsWith("payment") || key.startsWith("refund") || msg.includes("pembayaran") || msg.includes("wallet") || msg.includes("saldo")) {
+    return { title: "Pembayaran & Saldo", kind: "payment" };
+  }
+  if (key.startsWith("shipment") || key.startsWith("awb") || key.startsWith("delivered") || msg.includes("resi") || msg.includes("paket") || msg.includes("dikirim")) {
+    return { title: "Pengiriman Paket", kind: "shipping" };
+  }
+  if (key.startsWith("order") || msg.includes("pesanan")) {
+    return { title: "Pesanan", kind: "order" };
+  }
+  if (key.startsWith("store") || msg.includes("toko")) {
+    return { title: "Status Toko", kind: "store" };
+  }
+  if (key.startsWith("chat") || key.startsWith("support") || msg.includes("pesan") || msg.includes("chat")) {
+    return { title: "Pesan Baru", kind: "chat" };
+  }
+  return { title: "Pemberitahuan", kind: "bell" };
+}
+
+function NotifIcon({ kind }) {
+  if (kind === "ppob") {
+    return (
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+      </svg>
+    );
+  }
+  if (kind === "payment") {
+    return (
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <rect x="2" y="5" width="20" height="14" rx="2" />
+        <line x1="2" y1="10" x2="22" y2="10" />
+      </svg>
+    );
+  }
+  if (kind === "shipping") {
+    return (
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <rect x="1" y="3" width="15" height="13" rx="1" />
+        <polygon points="16 8 20 8 23 11 23 16 16 16 16 8" />
+        <circle cx="5.5" cy="18.5" r="2.5" />
+        <circle cx="18.5" cy="18.5" r="2.5" />
+      </svg>
+    );
+  }
+  if (kind === "order") {
+    return (
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
+        <line x1="3" y1="6" x2="21" y2="6" />
+        <path d="M16 10a4 4 0 0 1-8 0" />
+      </svg>
+    );
+  }
+  if (kind === "store") {
+    return (
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M3 9l2-5h14l2 5" />
+        <path d="M4 9v11h16V9" />
+        <path d="M9 20v-6h6v6" />
+      </svg>
+    );
+  }
+  if (kind === "chat") {
+    return (
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+      <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+    </svg>
+  );
+}
+
+function notifTimeBucket(iso) {
+  if (!iso) return "earlier";
+  const d = new Date(iso);
+  const now = new Date();
+  const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startYesterday = startToday - 86400000;
+  const t = d.getTime();
+  if (t >= startToday) return "today";
+  if (t >= startYesterday) return "yesterday";
+  return "earlier";
+}
+
+function notifRelativeTime(iso) {
+  if (!iso) return "";
+  const diffSec = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 1000));
+  if (diffSec < 60) return "Baru saja";
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return `${mins}m lalu`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}j lalu`;
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `${days}h lalu`;
+  return new Date(iso).toLocaleDateString("id-ID", { day: "numeric", month: "short" });
 }
 
 function ReviewModal({ order, item, user, onClose, onSubmitted }) {
@@ -3783,11 +3891,15 @@ function Account({ mode, nextPath = "", editorId, storeTab, chatSearch = "" }) {
   const [refundsLoaded, setRefundsLoaded] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [notificationsLoaded, setNotificationsLoaded] = useState(false);
+  const [notifTab, setNotifTab] = useState("all");
   const [addresses, setAddresses] = useState(null);
   const [editing, setEditing] = useState(null);
   const [reviewTarget, setReviewTarget] = useState(null);
   const [rejectStoreTarget, setRejectStoreTarget] = useState(null);
   const [sellerModal, setSellerModal] = useState(null);
+  const [storeApplyOpen, setStoreApplyOpen] = useState(false);
+  const [storePhotoPreview, setStorePhotoPreview] = useState("");
+  const [storePhotoName, setStorePhotoName] = useState("");
   useEffect(() => {
     if (sessionReady && session) return;
     let active = true;
@@ -4660,7 +4772,34 @@ function Account({ mode, nextPath = "", editorId, storeTab, chatSearch = "" }) {
                     setStatus("Foto profil disimpan.");
                   })}
                 >
-                  <label className="upload-dropzone">
+                  {avatarPreview ? (
+                    <div className="upload-selected-row">
+                      <img
+                        src={avatarPreview}
+                        alt="Pratinjau foto profil"
+                        className="upload-selected-thumb"
+                        width="52"
+                        height="52"
+                      />
+                      <div className="upload-selected-meta">
+                        <strong>{photoName || "Foto siap disimpan"}</strong>
+                        <small className="commerce-muted">Klik Simpan foto untuk menerapkan</small>
+                      </div>
+                      <button
+                        type="button"
+                        className="text-action"
+                        onClick={() => {
+                          setAvatarPreview("");
+                          setPhotoName("");
+                          const inp = document.querySelector('#profile-photo-form input[name="photo"]');
+                          if (inp) inp.value = "";
+                        }}
+                      >
+                        Ganti foto
+                      </button>
+                    </div>
+                  ) : null}
+                  <label className={`upload-dropzone${avatarPreview ? " sr-only" : ""}`}>
                     <span className="upload-dropzone-icon" aria-hidden="true">
                       <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -4670,9 +4809,6 @@ function Account({ mode, nextPath = "", editorId, storeTab, chatSearch = "" }) {
                     </span>
                     <strong>Pilih foto profil</strong>
                     <small>JPG, PNG, atau WebP · maks. 12 MB</small>
-                    {photoName && (
-                      <span className="upload-dropzone-file">{photoName}</span>
-                    )}
                     <input
                       className="sr-only"
                       name="photo"
@@ -4696,7 +4832,7 @@ function Account({ mode, nextPath = "", editorId, storeTab, chatSearch = "" }) {
                     JPG, PNG, atau WebP hingga 12 MB. Foto diperkecil otomatis
                     dan dapat tampil di ulasan pembelianmu.
                   </small>
-                  <button className="button button-outline" disabled={busy}>
+                  <button className="button button-primary" disabled={busy || !avatarPreview}>
                     Simpan foto
                   </button>
                 </form>
@@ -4984,11 +5120,38 @@ function Account({ mode, nextPath = "", editorId, storeTab, chatSearch = "" }) {
                                     res.error || "Foto toko gagal disimpan.",
                                   );
                                 form.reset();
+                                setStorePhotoPreview("");
+                                setStorePhotoName("");
                                 await loadStores();
                                 setStatus("Foto profil toko disimpan.");
                               })}
                             >
-                              <label className="upload-dropzone">
+                              {storePhotoPreview ? (
+                                <div className="upload-selected-row">
+                                  <img
+                                    src={storePhotoPreview}
+                                    alt="Pratinjau foto toko"
+                                    className="upload-selected-thumb"
+                                    width="52"
+                                    height="52"
+                                  />
+                                  <div className="upload-selected-meta">
+                                    <strong>{storePhotoName || "Logo toko siap disimpan"}</strong>
+                                    <small className="commerce-muted">Klik Simpan foto toko</small>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    className="text-action"
+                                    onClick={() => {
+                                      setStorePhotoPreview("");
+                                      setStorePhotoName("");
+                                    }}
+                                  >
+                                    Ganti foto
+                                  </button>
+                                </div>
+                              ) : null}
+                              <label className={`upload-dropzone${storePhotoPreview ? " sr-only" : ""}`}>
                                 <strong>Unggah foto profil toko</strong>
                                 <small>JPG, PNG, atau WebP · maks. 8 MB</small>
                                 <input
@@ -4997,11 +5160,18 @@ function Account({ mode, nextPath = "", editorId, storeTab, chatSearch = "" }) {
                                   type="file"
                                   accept="image/jpeg,image/png,image/webp"
                                   required
+                                  onChange={(e) => {
+                                    const f = e.target.files?.[0];
+                                    if (f) {
+                                      setStorePhotoPreview(URL.createObjectURL(f));
+                                      setStorePhotoName(f.name);
+                                    }
+                                  }}
                                 />
                               </label>
                               <button
-                                className="button button-outline"
-                                disabled={busy}
+                                className="button button-primary"
+                                disabled={busy || !storePhotoPreview}
                               >
                                 Simpan foto toko
                               </button>
@@ -5110,7 +5280,7 @@ function Account({ mode, nextPath = "", editorId, storeTab, chatSearch = "" }) {
                       <h2>
                         {store.store?.status === "rejected"
                           ? "Ajukan ulang toko"
-                          : "Buka toko"}
+                          : "Buka toko di Lapak Serba Ada"}
                       </h2>
                       {store.store?.status === "rejected" && (
                         <div className="order-complaint-card">
@@ -5121,33 +5291,165 @@ function Account({ mode, nextPath = "", editorId, storeTab, chatSearch = "" }) {
                         </div>
                       )}
                       <p className="commerce-muted">
-                        Biaya layanan platform 5% per transaksi selesai · Dana ditahan sementara (escrow 72 jam setelah paket diterima).
+                        Gratis pendaftaran · Komisi platform 5% per transaksi selesai · Dana aman dengan perlindungan escrow 72 jam setelah paket diterima.
                       </p>
-                      <form
-                        className="commerce-form"
-                        onSubmit={submit(async (data) => {
-                          await api("/store", data);
-                          await loadStores();
-                          setStatus("Pengajuan toko disimpan.");
-                        })}
-                      >
-                        {input("name", "Nama toko", "text", {
-                          maxLength: 60,
-                          defaultValue: store.store?.name || "",
-                        })}
-                        {input("description", "Deskripsi toko", "text", {
-                          maxLength: 300,
-                          defaultValue: store.store?.description || "",
-                        })}
+                      <div className="store-apply-perks">
+                        <div>
+                          <strong>Kelola produk fleksibel</strong>
+                          <small className="commerce-muted">Tambah variasi, kategori, voucher toko, dan ikut program Flash Sale harian.</small>
+                        </div>
+                        <div>
+                          <strong>Pengiriman &amp; pembayaran lengkap</strong>
+                          <small className="commerce-muted">Terintegrasi multi-kurir OngkirHub, QRIS, VA bank, e-wallet, dan pencairan Wallet.</small>
+                        </div>
+                      </div>
+                      <div className="commerce-actions">
                         <button
+                          type="button"
                           className="button button-primary"
                           disabled={busy}
+                          onClick={() => setStoreApplyOpen(true)}
                         >
                           {store.store?.status === "rejected"
                             ? "Ajukan ulang toko"
-                            : "Ajukan toko"}
+                            : "Ajukan buka toko"}
                         </button>
-                      </form>
+                      </div>
+                      {storeApplyOpen && (
+                        <FormModal
+                          title={
+                            store.store?.status === "rejected"
+                              ? "Formulir Pengajuan Ulang Toko"
+                              : "Formulir Pengajuan Toko Baru"
+                          }
+                          wide
+                          onClose={() => setStoreApplyOpen(false)}
+                        >
+                          <form
+                            className="account-form store-apply-form"
+                            onSubmit={submit(async (data) => {
+                              await api("/store", data);
+                              await loadStores();
+                              setStoreApplyOpen(false);
+                              setStatus("Pengajuan toko berhasil dikirim dan menunggu persetujuan admin.");
+                            })}
+                          >
+                            <div className="store-apply-grid">
+                              {input("name", "Nama toko", "text", {
+                                maxLength: 60,
+                                placeholder: "Contoh: Studio Nusantara",
+                                defaultValue: store.store?.name || "",
+                              })}
+                              <label>
+                                Kategori utama toko
+                                <select
+                                  name="category"
+                                  required
+                                  defaultValue={store.store?.sender?.category || "Elektronik"}
+                                >
+                                  {[
+                                    "Elektronik",
+                                    "Handphone & Tablet",
+                                    "Fashion",
+                                    "Pakaian",
+                                    "Sepatu",
+                                    "Tas & Aksesoris",
+                                    "Makanan & Minuman",
+                                    "Rumah Tangga",
+                                    "Kesehatan & Perawatan",
+                                    "Olahraga & Hobi",
+                                    "Lainnya",
+                                  ].map((cat) => (
+                                    <option key={cat} value={cat}>
+                                      {cat}
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                            </div>
+                            <label>
+                              Deskripsi singkat toko
+                              <textarea
+                                name="description"
+                                required
+                                minLength={5}
+                                maxLength={300}
+                                rows={3}
+                                placeholder="Jelaskan jenis produk yang dijual, keunggulan toko, dan jam operasional..."
+                                defaultValue={store.store?.description || ""}
+                              />
+                            </label>
+                            <div className="store-apply-grid">
+                              {input("contact_name", "Nama penanggung jawab", "text", {
+                                maxLength: 60,
+                                placeholder: "Nama pemilik / PIC toko",
+                                defaultValue: store.store?.sender?.contact_name || user.name || "",
+                              })}
+                              {input("phone", "Nomor WhatsApp aktif toko", "tel", {
+                                maxLength: 20,
+                                placeholder: "081234567890",
+                                defaultValue: store.store?.sender?.phone || "",
+                              })}
+                            </div>
+                            <div className="store-apply-grid">
+                              <label>
+                                Bank pencairan (opsional)
+                                <select
+                                  name="bank_name"
+                                  defaultValue={store.store?.sender?.bank_name || ""}
+                                >
+                                  <option value="">Pilih bank / e-wallet</option>
+                                  {["BCA", "BNI", "BRI", "Mandiri", "CIMB Niaga", "Permata", "BSI", "SeaBank", "Jago", "DANA", "GoPay", "OVO"].map((b) => (
+                                    <option key={b} value={b}>
+                                      {b}
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                              <label>
+                                Nomor rekening pencairan (opsional)
+                                <input
+                                  name="bank_account"
+                                  type="text"
+                                  maxLength={40}
+                                  placeholder="Nomor rekening atas nama pemilik"
+                                  defaultValue={store.store?.sender?.bank_account || ""}
+                                />
+                              </label>
+                            </div>
+                            <fieldset className="store-apply-fieldset">
+                              <legend>Alamat asal pengiriman toko</legend>
+                              <AddressFields
+                                key={store.store?.sender?.regionCode || "apply-origin"}
+                                address={store.store?.sender}
+                              />
+                            </fieldset>
+                            <label className="address-default-toggle">
+                              <input type="checkbox" name="agreed" required />
+                              <span>
+                                Saya menyetujui ketentuan penjual Lapak Serba Ada (komisi 5% per transaksi selesai &amp; escrow 72 jam).
+                              </span>
+                            </label>
+                            <div className="commerce-actions">
+                              <button
+                                className="button button-primary"
+                                disabled={busy}
+                              >
+                                {store.store?.status === "rejected"
+                                  ? "Kirim pengajuan ulang"
+                                  : "Kirim pengajuan toko"}
+                              </button>
+                              <button
+                                type="button"
+                                className="button button-outline"
+                                onClick={() => setStoreApplyOpen(false)}
+                              >
+                                Batal
+                              </button>
+                            </div>
+                          </form>
+                        </FormModal>
+                      )}
                     </>
                   )}
                 </section>
@@ -5207,6 +5509,12 @@ function Account({ mode, nextPath = "", editorId, storeTab, chatSearch = "" }) {
                           <p>{store.description}</p>
                           <small className="commerce-muted">
                             Pemohon: {store.owner_name || "-"} ({store.owner_email || "-"})
+                            {store.sender?.category ? ` · Kategori: ${store.sender.category}` : ""}
+                            {store.sender?.phone ? ` · WA: ${store.sender.phone}` : ""}
+                            {store.sender?.location?.city ? ` · ${store.sender.location.city}` : ""}
+                            {store.sender?.bank_name && store.sender?.bank_account
+                              ? ` · Rek: ${store.sender.bank_name} ${store.sender.bank_account}`
+                              : ""}
                             {store.created_at
                               ? ` · ${new Date(store.created_at).toLocaleDateString("id-ID")}`
                               : ""}
@@ -6040,118 +6348,185 @@ function Account({ mode, nextPath = "", editorId, storeTab, chatSearch = "" }) {
                 )}
               </section>
             )}
-            {user && mode === "notifikasi" && (
-              <section className="account-card account-form">
-                <div className="address-heading">
-                  <h2>Notifikasi</h2>
-                  {notificationsLoaded &&
-                    notifications.some((n) => !n.read_at) && (
-                      <button
-                        type="button"
-                        className="button button-outline"
-                        disabled={busy}
-                        onClick={() =>
-                          run(async () => {
-                            await api("/notifications/read-all", {});
-                            await loadNotifications();
-                            window.dispatchEvent(
-                              new Event("lapak-serba-ada-notifications-updated"),
-                            );
-                          })
-                        }
-                      >
-                        Tandai semua dibaca
-                      </button>
-                    )}
-                </div>
-                {!notificationsLoaded && (
-                  <div className="checkout-loading-card" aria-busy="true">
-                    <span className="sr-only" role="status">
-                      Notifikasi sedang disiapkan
-                    </span>
-                    <span
-                      className="skeleton-block skeleton-line wide"
-                      aria-hidden="true"
-                    />
-                    <span
-                      className="skeleton-block skeleton-line medium"
-                      aria-hidden="true"
-                    />
-                  </div>
-                )}
-                {notificationsLoaded && !notifications.length && (
-                  <p className="account-empty">
-                    <span className="icon icon-bell" aria-hidden="true" />
-                    Belum ada notifikasi.
-                  </p>
-                )}
-                {notificationsLoaded &&
-                  notifications.map((notice) => (
-                    <article
-                      key={notice.id}
-                      className={`checkout-store notif-card${notice.read_at ? "" : " is-unread"}`}
+            {user && mode === "notifikasi" && (() => {
+              const filteredNotices =
+                notifTab === "all"
+                  ? notifications
+                  : notifications.filter(
+                      (n) => notifTimeBucket(n.created_at) === notifTab,
+                    );
+              const unreadTotal = notifications.filter((n) => !n.read_at).length;
+              return (
+                <section className="account-card notif-screen">
+                  <header className="notif-screen-head">
+                    <a
+                      className="notif-back-btn"
+                      href="/users"
+                      aria-label="Kembali ke akun"
                     >
-                      <div className="notif-body">
-                        <p>{notice.message}</p>
-                        {notice.created_at && (
-                          <time className="commerce-muted">
-                            {new Date(notice.created_at).toLocaleString(
-                              "id-ID",
-                              { dateStyle: "medium", timeStyle: "short" },
-                            )}
-                          </time>
-                        )}
-                      </div>
-                      <div className="account-actions">
-                        {notice.href &&
-                          notice.href !== "/users/notifications" && (
-                            <a
-                              className="button button-outline"
-                              href={notice.href}
-                              onClick={() => {
-                                if (!notice.read_at) {
-                                  api("/notifications/read", { id: notice.id })
-                                    .then(() =>
-                                      window.dispatchEvent(
-                                        new Event(
-                                          "lapak-serba-ada-notifications-updated",
-                                        ),
-                                      ),
-                                    )
-                                    .catch(() => {});
-                                }
+                      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <polyline points="15 18 9 12 15 6" />
+                      </svg>
+                    </a>
+                    <h2>Notifikasi</h2>
+                    <div className="notif-head-right">
+                      {notificationsLoaded && unreadTotal > 0 && (
+                        <button
+                          type="button"
+                          className="notif-readall-btn"
+                          disabled={busy}
+                          onClick={() =>
+                            run(async () => {
+                              await api("/notifications/read-all", {});
+                              await loadNotifications();
+                              window.dispatchEvent(
+                                new Event("lapak-serba-ada-notifications-updated"),
+                              );
+                            })
+                          }
+                        >
+                          Tandai semua dibaca
+                        </button>
+                      )}
+                    </div>
+                  </header>
+
+                  <div className="notif-filter-pills" role="tablist" aria-label="Filter waktu notifikasi">
+                    {[
+                      ["all", "Semua"],
+                      ["today", "Hari ini"],
+                      ["yesterday", "Kemarin"],
+                      ["earlier", "Sebelumnya"],
+                    ].map(([key, label]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        role="tab"
+                        aria-selected={notifTab === key}
+                        className={`notif-pill${notifTab === key ? " is-active" : ""}`}
+                        onClick={() => setNotifTab(key)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {!notificationsLoaded && (
+                    <div className="checkout-loading-card" aria-busy="true">
+                      <span className="sr-only" role="status">
+                        Notifikasi sedang disiapkan
+                      </span>
+                      <span className="skeleton-block skeleton-line wide" aria-hidden="true" />
+                      <span className="skeleton-block skeleton-line medium" aria-hidden="true" />
+                    </div>
+                  )}
+
+                  {notificationsLoaded && !filteredNotices.length && (
+                    <div className="notif-empty">
+                      <span className="notif-icon-circle" aria-hidden="true">
+                        <NotifIcon kind="bell" />
+                      </span>
+                      <p>
+                        {notifTab === "all"
+                          ? "Belum ada notifikasi."
+                          : "Tidak ada notifikasi pada periode ini."}
+                      </p>
+                    </div>
+                  )}
+
+                  {notificationsLoaded && filteredNotices.length > 0 && (
+                    <ul className="notif-feed">
+                      {filteredNotices.map((notice) => {
+                        const meta = notifMeta(notice);
+                        const unread = !notice.read_at;
+                        const hasLink =
+                          notice.href && notice.href !== "/users/notifications";
+                        const markRead = () => {
+                          if (!unread) return;
+                          api("/notifications/read", { id: notice.id })
+                            .then(() => {
+                              setNotifications((prev) =>
+                                prev.map((x) =>
+                                  x.id === notice.id
+                                    ? { ...x, read_at: new Date().toISOString() }
+                                    : x,
+                                ),
+                              );
+                              window.dispatchEvent(
+                                new Event("lapak-serba-ada-notifications-updated"),
+                              );
+                            })
+                            .catch(() => {});
+                        };
+                        return (
+                          <li
+                            key={notice.id}
+                            className={`notif-row${unread ? " is-unread" : ""}`}
+                            onClick={markRead}
+                          >
+                            <span className="notif-icon-circle" aria-hidden="true">
+                              <NotifIcon kind={meta.kind} />
+                            </span>
+                            <div className="notif-row-content">
+                              <div className="notif-row-top">
+                                <strong>{meta.title}</strong>
+                                <time className="notif-row-time">
+                                  {notifRelativeTime(notice.created_at)}
+                                </time>
+                              </div>
+                              <p className="notif-row-msg">{notice.message}</p>
+                              {hasLink && (
+                                <a
+                                  className="notif-row-link"
+                                  href={notice.href}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    markRead();
+                                  }}
+                                >
+                                  Lihat detail
+                                </a>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              className="notif-delete-btn"
+                              aria-label="Hapus notifikasi"
+                              title="Hapus notifikasi"
+                              disabled={busy}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                run(async () => {
+                                  await fetch(
+                                    `/api/notifications/${encodeURIComponent(notice.id)}`,
+                                    { method: "DELETE", credentials: "same-origin" },
+                                  );
+                                  setNotifications((prev) =>
+                                    prev.filter((x) => x.id !== notice.id),
+                                  );
+                                  window.dispatchEvent(
+                                    new Event("lapak-serba-ada-notifications-updated"),
+                                  );
+                                });
                               }}
                             >
-                              Lihat detail
-                            </a>
-                          )}
-                        {!notice.read_at && (
-                          <button
-                            type="button"
-                            className="text-action"
-                            disabled={busy}
-                            onClick={() =>
-                              run(async () => {
-                                await api("/notifications/read", {
-                                  id: notice.id,
-                                });
-                                await loadNotifications();
-                                window.dispatchEvent(
-                                  new Event(
-                                    "lapak-serba-ada-notifications-updated",
-                                  ),
-                                );
-                              })
-                            }
-                          >
-                            Tandai dibaca
-                          </button>
-                        )}
-                      </div>
-                    </article>
-                  ))}
-              </section>
-            )}
+                              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <polyline points="3 6 5 6 21 6" />
+                                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                                <path d="M10 11v6" />
+                                <path d="M14 11v6" />
+                                <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+                              </svg>
+                              <span>Hapus</span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </section>
+              );
+            })()}
           </div>
         </div>
       )}

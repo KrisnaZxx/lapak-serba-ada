@@ -1453,42 +1453,64 @@ export function ProductEditor({ editorId }) {
                 </div>
               ))}
             </div>
-            <label
-              className="upload-dropzone editor-upload"
-              onDragOver={(event) => event.preventDefault()}
-              onDrop={(event) => {
-                event.preventDefault();
-                if (busy || data.photos.length >= 8) return;
-                const pending = Array.from(event.dataTransfer.files || [])
-                  .slice(0, 8 - data.photos.length)
-                  .map((file) => ({ file, id: crypto.randomUUID() }));
-                if (pending.length) upload([...files, ...pending]);
-              }}
-            >
-              <span className="upload-dropzone-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                  <polyline points="17 8 12 3 7 8" />
-                  <line x1="12" y1="3" x2="12" y2="15" />
-                </svg>
-              </span>
-              <strong>Pilih atau seret foto produk ke sini</strong>
-              <small>JPG, PNG, atau WebP · maks. 3 MB per foto (maks. 8 foto)</small>
-              <input
-                className="sr-only"
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                multiple
-                disabled={busy || data.photos.length >= 8}
-                onChange={(event) => {
-                  const pending = Array.from(event.target.files)
-                    .slice(0, 8)
+            {data.photos.length === 0 ? (
+              <label
+                className="upload-dropzone editor-upload"
+                onDragOver={(event) => event.preventDefault()}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  if (busy || data.photos.length >= 8) return;
+                  const pending = Array.from(event.dataTransfer.files || [])
+                    .slice(0, 8 - data.photos.length)
                     .map((file) => ({ file, id: crypto.randomUUID() }));
-                  event.target.value = "";
-                  upload([...files, ...pending]);
+                  if (pending.length) upload([...files, ...pending]);
                 }}
-              />
-            </label>
+              >
+                <span className="upload-dropzone-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="17 8 12 3 7 8" />
+                    <line x1="12" y1="3" x2="12" y2="15" />
+                  </svg>
+                </span>
+                <strong>Pilih atau seret foto produk ke sini</strong>
+                <small>JPG, PNG, atau WebP · maks. 3 MB per foto (maks. 8 foto)</small>
+                <input
+                  className="sr-only"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  multiple
+                  disabled={busy || data.photos.length >= 8}
+                  onChange={(event) => {
+                    const pending = Array.from(event.target.files)
+                      .slice(0, 8)
+                      .map((file) => ({ file, id: crypto.randomUUID() }));
+                    event.target.value = "";
+                    upload([...files, ...pending]);
+                  }}
+                />
+              </label>
+            ) : data.photos.length < 8 ? (
+              <div className="commerce-actions">
+                <label className="button button-outline button-sm">
+                  + Tambah foto ({data.photos.length}/8)
+                  <input
+                    className="sr-only"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    multiple
+                    disabled={busy}
+                    onChange={(event) => {
+                      const pending = Array.from(event.target.files)
+                        .slice(0, 8 - data.photos.length)
+                        .map((file) => ({ file, id: crypto.randomUUID() }));
+                      event.target.value = "";
+                      upload([...files, ...pending]);
+                    }}
+                  />
+                </label>
+              </div>
+            ) : null}
             {files.map((entry) => (
               <div className="commerce-record" key={entry.id}>
                 <span>

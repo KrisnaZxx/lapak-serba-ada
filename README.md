@@ -17,7 +17,9 @@ Marketplace multi-toko Indonesia berbasis web dengan fitur belanja fisik, produk
 - **Frontend:** Vite 8, JavaScript ES Modules, React 19 (lazy-loaded untuk halaman akun/checkout/seller/admin/PPOB), CSS native.
 - **Backend:** Node.js (ESM), Express 5, Drizzle ORM, Sharp, QRCode.
 - **Database:** PostgreSQL (Neon Serverless via WebSocket), skema `lapakserbada`.
-- **Storage & CDN:** Cloudflare R2 (`@aws-sdk/client-s3`) + Cloudflare CDN.
+- **Storage & CDN (tanpa duplikasi):**
+  - **Foto dinamis** (produk, galeri, avatar, logo toko, foto ulasan) disimpan **hanya di Cloudflare R2** (`lapakserbada/...`) dan disajikan lewat `/cdn/img/...`.
+  - **Aset statis aplikasi** (JS/CSS build, ikon, logo pembayaran, font, banner) disimpan **hanya di `dist/`** (origin VPS) dan otomatis di-cache oleh Cloudflare CDN (`max-age=31536000, immutable`).
 - **Integrasi:** Midtrans Core API, OngkirHub, MeloStore H2H, Brevo API, Google OAuth 2.0, Cloudflare Turnstile, WAHA.
 
 ## Struktur Proyek
@@ -45,7 +47,6 @@ Marketplace multi-toko Indonesia berbasis web dengan fitur belanja fisik, produk
 │   ├── wallet.js / ppob.js           # Ledger wallet & integrasi H2H MeloStore
 │   ├── chat.js / support.js / whatsapp.js / mail.js
 │   ├── images.js / r2.js / storage.js / regions.js
-│   ├── migrate-assets-cdn.mjs        # Sinkronisasi aset statis dist ke R2 CDN
 │   └── *.test.js                     # Unit test (node:test)
 └── panduan-sandbox-midtrans-h2h.txt  # Panduan uji coba Midtrans & H2H sandbox
 ```
@@ -116,6 +117,20 @@ node --test server/*.test.js
 npm run build
 ```
 
+## Setup WhatsApp (WAHA)
+
+1. Buka WAHA Dashboard (`WHATSAPP_BASE_URL/dashboard`), login memakai API Key WAHA (`WHATSAPP_API_KEY`).
+2. Jika sesi lama berstatus `FAILED` atau `STOPPED`, klik **Logout / Delete** lalu buat/mulai sesi baru (`default` atau nama sesi aktif).
+3. Klik **Start** → pindai **QR Code** dari aplikasi WhatsApp di HP (*Perangkat Tertaut → Tautkan Perangkat*).
+4. Pastikan status sesi berubah menjadi **`WORKING`**.
+5. Sesuaikan env di `.env` (lokal) dan `/etc/lapakserbada/app.env` (VPS):
+   ```env
+   WHATSAPP_BASE_URL=https://domain-waha-anda.com
+   WHATSAPP_API_KEY=api_key_waha_anda
+   WHATSAPP_SESSION=nama_sesi_waha_anda
+   ```
+6. Restart API (`sudo systemctl restart lapakserbada-api`), lalu uji tambah nomor WhatsApp di menu **Akun Saya → Pengaturan WhatsApp**.
+
 ## Deploy Produksi (VPS)
 
 Arsitektur standar di VPS Linux (Nginx + Caddy HTTPS + systemd):
@@ -132,7 +147,6 @@ npm run build
 set -a && source /etc/lapakserbada/app.env && set +a
 cd /opt/lapakserbada/app
 node server/migrate.js
-node server/migrate-assets-cdn.mjs /opt/lapakserbada/dist
 sudo systemctl restart lapakserbada-api
 ```
 

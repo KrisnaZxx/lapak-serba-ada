@@ -65,6 +65,30 @@ const productsByCategory = {
       price: 19_500,
     },
   ],
+  GIFT_CARD: [
+    {
+      code: "SANDBOX_GP_20",
+      name: "Google Play IDR 20.000",
+      operator: "Google Play (ID)",
+      price: 21_000,
+    },
+  ],
+  SOCIAL: [
+    {
+      code: "SANDBOX_TG_1M",
+      name: "Telegram Premium 1 Bulan",
+      operator: "Telegram Premium",
+      price: 65_000,
+    },
+  ],
+  APP: [
+    {
+      code: "SANDBOX_DISCORD_1M",
+      name: "Discord Nitro 1 Bulan",
+      operator: "Discord Nitro",
+      price: 79_000,
+    },
+  ],
 };
 
 export const sandboxRecipients = {
@@ -73,6 +97,9 @@ export const sandboxRecipients = {
   PLN_PRA: "00000000000",
   EWALLET: "080000000000",
   GAME: "12345678(1234)",
+  GIFT_CARD: "user@example.com",
+  SOCIAL: "contoh_username",
+  APP: "user@example.com",
 };
 
 // Simpan saldo dan riwayat uji selama dokumen browser masih terbuka.
@@ -80,7 +107,15 @@ let balance = initialBalance;
 let orders = [];
 
 export function sandboxProducts(category) {
-  return { available: true, products: productsByCategory[category] };
+  const list = productsByCategory[category] || [];
+  const ops = [...new Set(list.map((p) => p.operator))];
+  return {
+    available: true,
+    brands: ops.map((name, i) => ({ id: i + 1, name })),
+    activeBrandId: 1,
+    inquiryForm: null,
+    products: list,
+  };
 }
 
 export function sandboxWallet() {

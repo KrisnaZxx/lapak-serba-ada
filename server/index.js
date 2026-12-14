@@ -738,6 +738,7 @@ app.post(
       exactProducts.length && displayQuery === "Produk serupa"
         ? exactProducts[0].name
         : displayQuery;
+    res.set("Cache-Control", "no-store");
     res.json({
       query: finalQuery,
       keywords: displayKeywords,
@@ -1101,6 +1102,17 @@ app.post("/api/notifications/read-all", async (req, res) => {
   );
   res.json({ ok: true });
 });
+app.delete("/api/notifications/:id", async (req, res) => {
+  const user = await needUser(req);
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id < 1 || id > 2147483647)
+    fail(400, "Notifikasi tidak valid.");
+  await query(
+    "DELETE FROM lapakserbada.notifications WHERE recipient=$1 AND id=$2",
+    [user.id, id],
+  );
+  res.json({ ok: true });
+});
 
 const validCartKey =
   /^([1-9]\d{0,9})(?::([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}))?$/i;
@@ -1290,8 +1302,41 @@ app.post("/api/store", async (req, res) => {
   const user = await needUser(req);
   const name = clean(req.body?.name, 60);
   const description = clean(req.body?.description, 300);
+  const category = clean(req.body?.category, 40);
+  const contactName = clean(req.body?.contact_name || user.name, 60);
+  const phone = clean(req.body?.phone, 24);
+  const bankName = clean(req.body?.bank_name, 40);
+  const bankAccount = clean(req.body?.bank_account, 40);
   if (name.length < 3 || description.length < 5)
     fail(400, "Isi nama dan deskripsi toko.");
+  if (phone && !/^(\+?62|0)8\d{7,13}$/.test(phone.replace(/[\s-]/g, "")))
+    fail(400, "Format nomor WhatsApp toko tidak valid.");
+  let sender = null;
+  if (req.body?.regionCode || req.body?.address) {
+    const baseSender = await shippingAddress({
+      ...req.body,
+      recipient: contactName || name,
+      phone: phone || "081200000000",
+    });
+    sender = {
+      ...baseSender,
+      email: user.email,
+      contact_name: contactName,
+      category: category || "Umum",
+      bank_name: bankName || "",
+      bank_account: bankAccount || "",
+    };
+  } else if (category || phone || bankName || bankAccount) {
+    sender = {
+      name: contactName || name,
+      phone: phone || "",
+      email: user.email,
+      contact_name: contactName,
+      category: category || "Umum",
+      bank_name: bankName || "",
+      bank_account: bankAccount || "",
+    };
+  }
   const {
     rows: [existing],
   } = await query(
@@ -1307,14 +1352,14 @@ app.post("/api/store", async (req, res) => {
     );
     if (taken.rowCount) fail(409, "Nama toko sudah digunakan.");
     await query(
-      "UPDATE lapakserbada.stores SET name=$2,description=$3,status='pending',rejection_reason=NULL,created_at=now() WHERE owner=$1",
-      [user.id, name, description],
+      "UPDATE lapakserbada.stores SET name=$2,description=$3,sender=COALESCE($4,sender),status='pending',rejection_reason=NULL,created_at=now() WHERE owner=$1",
+      [user.id, name, description, sender],
     );
     return res.status(200).json({ status: "pending" });
   }
   const result = await query(
-    "INSERT INTO lapakserbada.stores(owner,name,description) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",
-    [user.id, name, description],
+    "INSERT INTO lapakserbada.stores(owner,name,description,sender) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING",
+    [user.id, name, description, sender],
   );
   if (!result.rowCount) fail(409, "Nama toko sudah terdaftar.");
   res.status(201).json({ status: "pending" });
@@ -1322,7 +1367,7 @@ app.post("/api/store", async (req, res) => {
 app.get("/api/admin/stores", async (req, res) => {
   await needUser(req, "admin");
   const { rows } = await query(
-    `SELECT s.owner,s.name,s.description,s.status,s.created_at,u.name AS owner_name,u.email AS owner_email
+    `SELECT s.owner,s.name,s.description,s.sender,s.status,s.created_at,u.name AS owner_name,u.email AS owner_email
     FROM lapakserbada.stores s JOIN lapakserbada.users u ON u.id=s.owner
     WHERE s.status='pending' ORDER BY s.created_at ASC, s.name`,
   );
