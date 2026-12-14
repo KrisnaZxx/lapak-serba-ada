@@ -1,0 +1,756 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#ffffff" />
+    <meta
+      name="description"
+      content="Temukan produk pilihan dari berbagai toko di Lapak Serba Ada."
+    />
+    <meta name="robots" content="index, follow" />
+    <title>Lapak Serba Ada | Marketplace toko lokal</title>
+    <link
+      rel="preload"
+      as="font"
+      type="font/woff2"
+      href="/fonts/dm-sans.woff2"
+      crossorigin
+    />
+    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/styles.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="utility-bar">
+        <div class="container utility-inner">
+          <span
+            ><span class="icon icon-shop" aria-hidden="true"></span> Marketplace
+            toko lokal</span
+          >
+          <button type="button" data-seller>Mulai Berjualan</button>
+        </div>
+      </div>
+      <div class="container header-inner">
+        <a class="brand" href="/" aria-label="Lapak Serba Ada beranda"
+          ><img
+            src="/assets/lapak-serba-ada-logo.svg"
+            alt="Lapak Serba Ada"
+            width="545"
+            height="116"
+            decoding="async"
+        /></a>
+        <form class="search" id="search-form" role="search">
+          <span class="icon icon-search" aria-hidden="true"></span>
+          <input
+            id="search-input"
+            type="search"
+            aria-label="Cari di Lapak Serba Ada"
+            placeholder="Cari produk, kategori, atau toko"
+            autocomplete="off"
+          />
+          <button
+            type="button"
+            class="search-camera-btn"
+            id="camera-search-btn"
+            aria-label="Cari produk dengan kamera atau gambar"
+            title="Cari dengan gambar"
+          >
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
+              <circle cx="12" cy="13" r="3" />
+            </svg>
+          </button>
+          <button type="submit">Cari</button>
+          <div class="search-suggest" id="search-suggest" hidden></div>
+        </form>
+        <nav class="header-actions" aria-label="Navigasi utama">
+          <a
+            class="header-wishlist icon-button desktop-only"
+            href="/wishlist"
+            id="header-wishlist"
+            aria-label="Wishlist"
+          >
+            <span class="icon icon-heart" aria-hidden="true"></span
+            ><span class="cart-count" id="wishlist-count" hidden></span>
+          </a>
+          <a
+            class="header-chat icon-button"
+            href="/chat"
+            id="header-chat"
+            aria-label="Chat penjual"
+            title="Chat"
+          >
+            <span class="icon icon-chat" aria-hidden="true"></span>
+          </a>
+          <div class="header-notif-wrap" id="header-notif-wrap" hidden>
+            <a
+              class="header-notif icon-button"
+              href="/users/notifications"
+              id="header-notifications"
+              aria-label="Notifikasi"
+            >
+              <span class="icon icon-bell" aria-hidden="true"></span
+              ><span class="cart-count" id="notif-count" hidden></span>
+            </a>
+            <div
+              class="mini-cart-popover mini-notif-popover"
+              id="mini-notif-popover"
+              role="region"
+              aria-label="Notifikasi terbaru"
+            ></div>
+          </div>
+          <div class="header-cart-wrap" id="header-cart-wrap">
+            <a
+              class="header-cart icon-button"
+              href="/cart"
+              aria-label="Keranjang belanja"
+            >
+              <span class="icon icon-cart" aria-hidden="true"></span
+              ><span class="cart-count" id="cart-count" hidden></span>
+            </a>
+            <div
+              class="mini-cart-popover"
+              id="mini-cart-popover"
+              role="region"
+              aria-label="Ringkasan keranjang"
+            ></div>
+          </div>
+          <div class="header-auth-slot">
+            <a
+              class="button button-outline desktop-auth"
+              href="/users/login"
+              data-guest
+              hidden
+              >Masuk</a
+            >
+            <a
+              class="button button-primary desktop-auth"
+              href="/users/register"
+              data-guest
+              hidden
+              >Daftar</a
+            >
+            <a
+              class="button button-outline desktop-auth header-account"
+              href="/users"
+              id="header-account"
+              hidden
+              ><span class="icon icon-person" aria-hidden="true"></span
+              ><span>Akun saya</span></a
+            >
+          </div>
+        </nav>
+      </div>
+    </header>
+    <div class="header-popover-backdrop" id="header-popover-backdrop" aria-hidden="true"></div>
+
+    <main class="container">
+      <div id="storefront">
+        <section id="home-banner" aria-label="Banner Lapak Serba Ada">
+          <h1 class="sr-only" id="hero-title">
+            Lapak Serba Ada - Marketplace Toko Lokal
+          </h1>
+          <div
+            class="banner-track"
+            id="banner-track"
+            role="region"
+            aria-label="Banner promo"
+            tabindex="0"
+          >
+            <a
+              class="hero hero-image-only"
+              href="/products"
+              aria-label="Jelajahi produk pilihan terbaik"
+            >
+              <img
+                class="hero-img"
+                src="/assets/hero-gadgets-960.webp"
+                srcset="/assets/hero-gadgets-320.webp 320w, /assets/hero-gadgets-480.webp 480w, /assets/hero-gadgets-640.webp 640w, /assets/hero-gadgets-960.webp 960w, /assets/hero-gadgets-1200.webp 1200w, /assets/hero-gadgets-1600.webp 1600w, /assets/hero-gadgets-2000.webp 2000w"
+                sizes="(max-width: 760px) 100vw, 1200px"
+                alt="Belanja produk gadget dan kebutuhan harian pilihan"
+                width="1600"
+                height="427"
+                fetchpriority="high"
+                decoding="sync"
+              />
+            </a>
+            <a
+              class="hero hero-image-only"
+              href="/flash-sale"
+              aria-label="Lihat promo harian Flash Sale"
+            >
+              <img
+                class="hero-img"
+                src="/assets/hero-flash-1600.webp"
+                srcset="/assets/hero-flash-320.webp 320w, /assets/hero-flash-480.webp 480w, /assets/hero-flash-640.webp 640w, /assets/hero-flash-960.webp 960w, /assets/hero-flash-1200.webp 1200w, /assets/hero-flash-1600.webp 1600w, /assets/hero-flash-2000.webp 2000w"
+                sizes="(max-width: 760px) 100vw, 1200px"
+                alt="Promo harian Flash Sale kuota terbatas"
+                width="1600"
+                height="427"
+                loading="lazy"
+                decoding="async"
+              />
+            </a>
+            <a
+              class="hero hero-image-only"
+              href="/digital/pulsa"
+              aria-label="Beli Pulsa, Paket Data, dan Token PLN"
+            >
+              <img
+                class="hero-img"
+                src="/assets/hero-digital-1600.webp"
+                srcset="/assets/hero-digital-320.webp 320w, /assets/hero-digital-480.webp 480w, /assets/hero-digital-640.webp 640w, /assets/hero-digital-960.webp 960w, /assets/hero-digital-1200.webp 1200w, /assets/hero-digital-1600.webp 1600w, /assets/hero-digital-2000.webp 2000w"
+                sizes="(max-width: 760px) 100vw, 1200px"
+                alt="Pulsa, Paket Data, dan Token PLN instan"
+                width="1600"
+                height="427"
+                loading="lazy"
+                decoding="async"
+              />
+            </a>
+          </div>
+          <button
+            type="button"
+            class="banner-nav banner-prev"
+            id="banner-prev"
+            aria-label="Banner sebelumnya"
+          >
+            ‹
+          </button>
+          <button
+            type="button"
+            class="banner-nav banner-next"
+            id="banner-next"
+            aria-label="Banner berikutnya"
+          >
+            ›
+          </button>
+          <div class="banner-dots" id="banner-dots" role="tablist" aria-label="Pilih banner">
+            <button type="button" role="tab" aria-selected="true" aria-label="Banner 1" data-banner-dot="0"></button>
+            <button type="button" role="tab" aria-selected="false" aria-label="Banner 2" data-banner-dot="1"></button>
+            <button type="button" role="tab" aria-selected="false" aria-label="Banner 3" data-banner-dot="2"></button>
+          </div>
+        </section>
+
+        <section class="digital-shortcuts" id="kategori" aria-labelledby="digital-heading">
+          <div class="section-heading">
+            <h2 id="digital-heading">Pulsa &amp; Tagihan</h2>
+            <a class="text-action" href="/digital/pulsa">Lihat semua</a>
+          </div>
+          <div class="digital-shortcut-list">
+            <a href="/digital/pulsa"><span class="icon icon-phone" aria-hidden="true"></span>Pulsa</a>
+            <a href="/digital/paket-data"><span class="icon icon-wifi" aria-hidden="true"></span>Paket Data</a>
+            <a href="/digital/token-pln"><span class="icon icon-lightning" aria-hidden="true"></span>Token PLN</a>
+            <a href="/digital/ewallet"><span class="icon icon-wallet" aria-hidden="true"></span>E-Wallet</a>
+            <a href="/digital/game"><span class="icon icon-grid" aria-hidden="true"></span>Voucher Game</a>
+          </div>
+        </section>
+
+        <section id="home-flash" class="home-flash" aria-labelledby="home-flash-title">
+          <div class="section-heading">
+            <div class="flash-heading-group">
+              <h2 id="home-flash-title">Flash Sale</h2>
+              <span class="flash-session-timer" id="home-flash-timer" hidden></span>
+            </div>
+            <a class="text-action" href="/flash-sale">Lihat semua</a>
+          </div>
+          <div id="home-flash-grid" class="flash-grid">
+            <article class="flash-card flash-skeleton" aria-hidden="true"><div class="skeleton-block skeleton-image"></div></article>
+            <article class="flash-card flash-skeleton" aria-hidden="true"><div class="skeleton-block skeleton-image"></div></article>
+            <article class="flash-card flash-skeleton" aria-hidden="true"><div class="skeleton-block skeleton-image"></div></article>
+            <article class="flash-card flash-skeleton" aria-hidden="true"><div class="skeleton-block skeleton-image"></div></article>
+            <article class="flash-card flash-skeleton" aria-hidden="true"><div class="skeleton-block skeleton-image"></div></article>
+            <article class="flash-card flash-skeleton" aria-hidden="true"><div class="skeleton-block skeleton-image"></div></article>
+          </div>
+        </section>
+
+        <a
+          class="home-help-fab"
+          id="home-help-fab"
+          href="/bantuan"
+          aria-label="Chat Bantuan Customer Service"
+        >
+          <span class="icon icon-headphones" aria-hidden="true"></span>
+          <span>Chat Bantuan</span>
+        </a>
+
+        <section
+          class="product-section"
+          id="produk"
+          aria-labelledby="catalog-title"
+        >
+          <div class="section-heading">
+            <h2 id="catalog-title">Rekomendasi untukmu</h2>
+            <label class="sort-control"
+              ><span>Urutkan</span>
+              <select id="sort-select" aria-label="Urutkan produk">
+                <option value="featured">Rekomendasi</option>
+                <option value="bestselling">Terlaris</option>
+                <option value="newest">Terbaru</option>
+                <option value="rating">Rating tertinggi</option>
+                <option value="lowest">Harga terendah</option>
+                <option value="highest">Harga tertinggi</option>
+              </select>
+            </label>
+          </div>
+          <div
+            class="catalog-tabs"
+            id="catalog-tabs"
+            aria-label="Filter kategori"
+          ></div>
+          <div class="product-grid" id="product-grid"></div>
+          <button
+            type="button"
+            class="button button-outline load-more"
+            id="load-more"
+            hidden
+          >
+            Muat lebih banyak
+          </button>
+        </section>
+      </div>
+      <section
+        class="products-page"
+        id="products-page"
+        hidden
+        aria-labelledby="products-title"
+      >
+        <a class="return-link" href="/"><span class="icon icon-arrow-left" aria-hidden="true"></span> Kembali ke beranda</a>
+        <h1 id="products-title">Katalog produk</h1>
+        <div class="category-directory" id="category-directory">
+          <input
+            type="search"
+            id="category-filter-input"
+            class="category-filter-input"
+            placeholder="Cari kategori..."
+            aria-label="Cari kategori"
+            hidden
+          />
+          <div
+            class="category-directory-list"
+            id="category-directory-list"
+            role="group"
+            aria-label="Daftar kategori"
+          ></div>
+        </div>
+        <form class="products-filter-bar" id="products-filter-form" aria-label="Filter katalog">
+          <input id="products-min-price" name="minPrice" type="number" min="0" max="100000000" placeholder="Harga min" aria-label="Harga minimum" />
+          <input id="products-max-price" name="maxPrice" type="number" min="0" max="100000000" placeholder="Harga maks" aria-label="Harga maksimum" />
+          <select id="products-location" name="location" aria-label="Lokasi toko">
+            <option value="">Semua lokasi</option>
+          </select>
+          <select id="products-rating" name="rating" aria-label="Rating minimum">
+            <option value="">Semua rating</option>
+            <option value="4">4 bintang ke atas</option>
+            <option value="4.5">4,5 bintang ke atas</option>
+            <option value="5">5 bintang</option>
+          </select>
+          <label class="filter-stock-check"><input type="checkbox" id="products-in-stock" name="inStock" value="1" /> Ready stock</label>
+          <button type="submit" class="button button-primary">Terapkan</button>
+          <button type="button" class="text-action" id="products-filter-reset">Reset</button>
+        </form>
+      </section>
+      <section
+        id="search-page"
+        class="search-page"
+        hidden
+        aria-labelledby="search-page-title"
+      >
+        <a class="return-link" href="/">Kembali ke beranda</a>
+        <div class="search-layout">
+          <details class="search-filters" aria-label="Filter pencarian">
+            <summary id="search-filter-title">Filter produk</summary>
+            <form id="search-filter-form" class="search-filter-form">
+              <div id="search-product-filters">
+                <label
+                  >Kategori<select id="search-category" name="category">
+                    <option value="">Semua kategori</option>
+                  </select></label
+                >
+                <label
+                  >Harga minimum<input
+                    id="search-min-price"
+                    name="minPrice"
+                    type="number"
+                    min="0"
+                    max="100000000"
+                    placeholder="Rp minimum"
+                /></label>
+                <label
+                  >Harga maksimum<input
+                    id="search-max-price"
+                    name="maxPrice"
+                    type="number"
+                    min="0"
+                    max="100000000"
+                    placeholder="Rp maksimum"
+                /></label>
+              </div>
+              <label
+                >Lokasi toko<select id="search-location" name="location">
+                  <option value="">Semua lokasi</option>
+                </select></label
+              >
+              <label
+                ><span id="search-rating-label">Rating produk</span
+                ><select id="search-rating" name="rating">
+                  <option value="">Semua rating</option>
+                  <option value="4">4 bintang ke atas</option>
+                  <option value="4.5">4,5 bintang ke atas</option>
+                  <option value="5">5 bintang</option>
+                </select></label
+              >
+              <button type="submit" class="button button-primary">
+                Terapkan filter
+              </button>
+              <button
+                type="button"
+                class="text-action"
+                id="search-filter-reset"
+              >
+                Hapus filter
+              </button>
+            </form>
+          </details>
+          <div class="search-main">
+            <div class="search-main-head">
+              <h1 id="search-page-title" class="search-page-title">
+                Hasil pencarian
+              </h1>
+              <button
+                type="button"
+                class="button button-outline button-sm search-mobile-filter-btn"
+                id="search-mobile-filter-btn"
+              >
+                Filter
+              </button>
+            </div>
+            <nav
+              class="search-type-tabs"
+              id="search-type-tabs"
+              aria-label="Jenis hasil pencarian"
+            >
+              <button
+                type="button"
+                data-search-type="products"
+                aria-pressed="true"
+              >
+                <span class="icon icon-grid" aria-hidden="true"></span> Produk
+              </button>
+              <button
+                type="button"
+                data-search-type="stores"
+                aria-pressed="false"
+              >
+                <span class="icon icon-shop" aria-hidden="true"></span> Toko
+              </button>
+            </nav>
+            <div id="search-active-chips" class="search-active-chips" hidden></div>
+            <div id="image-search-banner" class="image-search-banner" hidden></div>
+            <div id="search-results"></div>
+            <section id="store-search-results" hidden aria-label="Hasil toko">
+              <div class="section-heading">
+                <p
+                  class="store-search-count"
+                  id="store-search-count"
+                  role="status"
+                ></p>
+                <label class="sort-control"
+                  ><span>Urutkan</span
+                  ><select id="store-sort-select" aria-label="Urutkan toko">
+                    <option value="featured">Paling sesuai</option>
+                    <option value="name">Nama A–Z</option>
+                  </select></label
+                >
+              </div>
+              <div class="store-results-grid" id="store-results-grid"></div>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <section
+        class="detail-page"
+        id="product-page"
+        hidden
+        aria-labelledby="product-title"
+      ></section>
+      <section
+        class="store-page"
+        id="store-page"
+        hidden
+        aria-labelledby="store-title"
+      >
+        <a class="return-link" href="/products"><span class="icon icon-arrow-left" aria-hidden="true"></span> Kembali ke katalog</a>
+        <header class="store-heading" id="store-heading">
+          <div class="store-profile-row">
+            <span class="store-avatar" id="store-avatar" aria-hidden="true"></span>
+            <div class="store-heading-body">
+              <h1 id="store-title">Toko</h1>
+              <p id="store-description"></p>
+              <div class="store-stats" id="store-stats"></div>
+            </div>
+          </div>
+          <div class="voucher-strip" id="store-vouchers" hidden></div>
+        </header>
+        <div class="store-toolbar" id="store-toolbar">
+          <form id="store-search-form" class="store-search-form" role="search">
+            <input type="search" id="store-search-input" placeholder="Cari produk di toko ini..." aria-label="Cari di toko ini" />
+            <button type="submit" class="button button-outline">Cari</button>
+          </form>
+          <label class="sort-control"><span>Urutkan</span>
+            <select id="store-page-sort" aria-label="Urutkan produk toko">
+              <option value="featured">Rekomendasi</option>
+              <option value="bestselling">Terlaris</option>
+              <option value="newest">Terbaru</option>
+              <option value="lowest">Harga terendah</option>
+              <option value="highest">Harga tertinggi</option>
+            </select>
+          </label>
+        </div>
+        <div class="store-categories" id="store-categories" hidden></div>
+        <div class="product-grid" id="store-grid"></div>
+        <button
+          type="button"
+          class="button button-outline load-more"
+          id="store-load-more"
+          hidden
+        >
+          Muat lebih banyak
+        </button>
+      </section>
+      <section
+        class="checkout-page"
+        id="checkout-page"
+        hidden
+        aria-labelledby="checkout-title"
+      >
+        <a class="return-link" href="/cart"><span class="icon icon-arrow-left" aria-hidden="true"></span> Kembali ke keranjang</a>
+        <h1 id="checkout-title">Ringkasan checkout</h1>
+        <div id="checkout-app"></div>
+      </section>
+
+      <section
+        class="cart-page"
+        id="cart-page"
+        hidden
+        aria-labelledby="cart-page-title"
+      >
+        <a class="return-link" href="/products"
+          ><span class="icon icon-arrow-left" aria-hidden="true"></span> Kembali
+          ke katalog</a
+        >
+        <h1 id="cart-page-title">Keranjang belanja</h1>
+        <div class="cart-layout">
+          <div class="cart-main">
+            <div class="cart-items" id="cart-items"></div>
+            <div class="cart-empty" id="cart-empty">
+              <span class="icon icon-cart" aria-hidden="true"></span>
+              <strong>Keranjangmu masih kosong</strong>
+              <p class="commerce-muted">Yuk temukan produk pilihan dari berbagai toko lokal.</p>
+              <a class="button button-primary" href="/products">Lihat produk</a>
+            </div>
+          </div>
+          <aside class="cart-summary" id="cart-summary" hidden>
+            <label class="cart-select"
+              ><input type="checkbox" id="select-all-shops" /> Pilih semua</label
+            >
+            <div class="cart-summary-total">
+              <span>Subtotal pilihan</span><strong id="cart-total">Rp0</strong>
+            </div>
+            <p class="cart-summary-warning" id="cart-warning" hidden></p>
+            <button
+              class="button button-primary"
+              type="button"
+              id="checkout-selected"
+            >
+              Checkout pilihan
+            </button>
+          </aside>
+        </div>
+      </section>
+
+      <section
+        class="payment-page"
+        id="payment-page"
+        hidden
+        aria-labelledby="payment-title"
+      >
+        <a class="return-link" href="/"
+          ><span class="icon icon-arrow-left" aria-hidden="true"></span>
+          Beranda</a
+        >
+        <h1 id="payment-title">Status pembayaran</h1>
+        <div id="payment-app"></div>
+      </section>
+
+      <section
+        class="account-page"
+        id="account-page"
+        hidden
+        aria-labelledby="account-title"
+      >
+        <a class="return-link" href="/"
+          ><span class="icon icon-arrow-left" aria-hidden="true"></span>
+          Beranda</a
+        >
+        <h1 id="account-title">Akun saya</h1>
+        <div id="account-app"></div>
+      </section>
+
+      <section
+        class="wishlist-page"
+        id="wishlist-page"
+        hidden
+        aria-labelledby="wishlist-title"
+      >
+        <a class="return-link" href="/"
+          ><span class="icon icon-arrow-left" aria-hidden="true"></span>
+          Beranda</a
+        >
+        <div class="wishlist-head">
+          <div>
+            <h1 id="wishlist-title">Wishlist</h1>
+            <p class="commerce-muted" id="wishlist-summary"></p>
+          </div>
+          <button
+            type="button"
+            class="button button-outline button-sm"
+            id="wishlist-clear-all"
+            hidden
+          >
+            Hapus semua
+          </button>
+        </div>
+        <div class="product-grid" id="wishlist-grid"></div>
+      </section>
+
+      <section id="digital-page" class="digital-page" aria-labelledby="digital-page-title" hidden>
+        <a class="return-link" href="/"><span class="icon icon-arrow-left" aria-hidden="true"></span> Kembali ke beranda</a>
+        <h1 id="digital-page-title">Pulsa &amp; Tagihan</h1>
+        <div id="digital-app"></div>
+      </section>
+
+      <section id="flash-page" class="home-flash" aria-labelledby="flash-page-title" hidden>
+        <a class="return-link" href="/"><span class="icon icon-arrow-left" aria-hidden="true"></span> Kembali ke beranda</a>
+        <div class="section-heading">
+          <div class="flash-heading-group">
+            <h1 id="flash-page-title">Flash Sale</h1>
+            <span class="flash-session-timer" id="all-flash-timer" hidden></span>
+          </div>
+        </div>
+        <div id="all-flash-grid" class="flash-grid"></div>
+      </section>
+
+      <section class="empty-page" id="notfound-page" hidden>
+        <a class="return-link" href="/"
+          ><span class="icon icon-arrow-left" aria-hidden="true"></span>
+          Beranda</a
+        >
+        <h1>Halaman tidak ditemukan</h1>
+        <p>Tautan yang kamu buka tidak tersedia.</p>
+        <a class="button button-primary" href="/products">Lihat produk</a>
+      </section>
+    </main>
+
+    <div class="address-modal-backdrop" id="image-search-modal" hidden>
+      <div
+        class="address-modal-dialog image-search-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="image-search-title"
+      >
+        <div class="address-modal-head">
+          <h3 id="image-search-title">Cari produk dengan gambar</h3>
+          <button type="button" class="text-action" id="image-search-close">
+            Tutup
+          </button>
+        </div>
+        <p class="commerce-muted camera-hint-text">
+          Ambil foto dengan kamera atau unggah gambar produk untuk menemukan produk serupa di Lapak Serba Ada.
+        </p>
+        <label class="upload-dropzone" id="image-search-dropzone">
+          <span class="upload-dropzone-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
+              <circle cx="12" cy="13" r="3" />
+            </svg>
+          </span>
+          <strong>Pilih atau seret gambar produk ke sini</strong>
+          <small>JPG, PNG, atau WebP · maks. 6 MB</small>
+          <input
+            class="sr-only"
+            type="file"
+            id="image-search-file"
+            accept="image/jpeg,image/png,image/webp"
+          />
+        </label>
+        <div class="image-search-actions">
+          <label class="button button-primary image-search-cam-btn">
+            Ambil Foto (Kamera)
+            <input
+              class="sr-only"
+              type="file"
+              id="image-search-camera"
+              accept="image/*"
+              capture="environment"
+            />
+          </label>
+        </div>
+        <div id="image-search-preview-wrap" class="image-search-preview-wrap" hidden>
+          <img id="image-search-preview" alt="Pratinjau pencarian gambar" width="96" height="96" />
+          <div id="image-search-status" role="status">Mencari produk yang cocok...</div>
+        </div>
+      </div>
+    </div>
+
+    <footer class="site-footer">
+      <div class="container footer-grid">
+        <div class="footer-col">
+          <h3>Belanja</h3>
+          <a href="/products">Katalog produk</a>
+          <a href="/flash-sale">Flash Sale</a>
+          <a href="/digital/pulsa">Pulsa &amp; Tagihan</a>
+          <a href="/cart">Keranjang belanja</a>
+        </div>
+        <div class="footer-col">
+          <h3>Layanan &amp; Mitra</h3>
+          <button type="button" class="text-action" data-seller>
+            Mulai Berjualan
+          </button>
+          <a href="/users/affiliate">Program Affiliate</a>
+          <a href="/users/wallet">Dompet &amp; Saldo</a>
+          <a href="/bantuan">Pusat Bantuan</a>
+        </div>
+        <div class="footer-col">
+          <h3>Kepercayaan</h3>
+          <p>Perlindungan dana escrow 72 jam hingga paket diterima.</p>
+          <a href="/users/orders">Lacak pesanan</a>
+          <small>© 2026 Lapak Serba Ada</small>
+        </div>
+      </div>
+    </footer>
+
+    <nav class="mobile-nav" aria-label="Navigasi seluler">
+      <a href="/"
+        ><span class="icon icon-house" aria-hidden="true"></span> Beranda</a
+      >
+      <a href="/products"
+        ><span class="icon icon-grid" aria-hidden="true"></span> Kategori</a
+      >
+      <a href="/users/notifications"
+        ><span class="icon icon-bell" aria-hidden="true"></span> Notifikasi</a
+      >
+      <a href="/users"
+        ><span class="icon icon-person" aria-hidden="true"></span> Akun</a
+      >
+    </nav>
+
+    <div class="toast" id="toast" role="status" hidden>
+      <span id="toast-text"></span>
+      <button type="button" class="toast-action" id="toast-action" hidden></button>
+    </div>
+  </body>
+</html>

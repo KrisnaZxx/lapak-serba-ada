@@ -1,0 +1,149 @@
+================================================================================
+PANDUAN UJI COBA SANDBOX MIDTRANS & H2H MELOSTORE — LAPAK SERBA ADA
+Domain Produksi : https://lapakserbada.com
+Diperbarui      : 2026-12-14
+================================================================================
+
+--------------------------------------------------------------------------------
+BAGIAN 1: MIDTRANS SANDBOX (CHECKOUT, TOP-UP WALLET, & PPOB)
+--------------------------------------------------------------------------------
+Mode aktif: Sandbox (MIDTRANS_SERVER_KEY berawalan SB- di server env)
+Snap URL  : https://app.sandbox.midtrans.com
+API URL   : https://api.sandbox.midtrans.com
+Webhook   : https://lapakserbada.com/api/checkout/webhook/midtrans
+
+>> SIMULATOR PEMBAYARAN MIDTRANS SANDBOX:
+   Buka di browser: https://simulator.sandbox.midtrans.com/
+
+1. VIRTUAL ACCOUNT (BCA / BNI / BRI / Mandiri / Permata / CIMB Niaga)
+   - Buat pesanan di Checkout, Isi Saldo Wallet, atau PPOB (Pulsa/Data/PLN/E-Wallet/Game).
+   - Pilih salah satu metode VA -> lanjutkan ke halaman Midtrans Snap.
+   - Salin Nomor Virtual Account (atau Company Code + Bill Key untuk Mandiri).
+   - Buka https://simulator.sandbox.midtrans.com/ :
+     * BCA VA     : https://simulator.sandbox.midtrans.com/bca/va/index
+     * BNI VA     : https://simulator.sandbox.midtrans.com/bni/va/index
+     * BRI VA     : https://simulator.sandbox.midtrans.com/bri/va/index
+     * Mandiri    : https://simulator.sandbox.midtrans.com/openapi/va/index (atau Mandiri Bill Payment)
+     * Permata VA : https://simulator.sandbox.midtrans.com/permata/va/index
+     * CIMB VA    : https://simulator.sandbox.midtrans.com/cimb/va/index
+   - Tempel nomor VA -> klik Inquire -> klik Pay.
+   - Kembali ke lapakserbada.com -> klik "Perbarui status" (atau tunggu webhook otomatis ~2-5 detik).
+
+2. QRIS & GOPAY & SHOPEEPAY
+   - Pilih metode QRIS / GoPay / ShopeePay di Midtrans Snap.
+   - Salin URL gambar QR (klik kanan gambar QR -> Copy Image Address) atau klik tombol bayar di halaman Snap.
+   - Buka simulator:
+     * QRIS / GoPay : https://simulator.sandbox.midtrans.com/qris/index
+     * GoPay App    : https://simulator.sandbox.midtrans.com/gopay/ui/index
+     * ShopeePay    : https://simulator.sandbox.midtrans.com/shopeepay/index
+   - Tempel URL QR -> klik Scan QR -> klik Pay.
+
+3. KARTU KREDIT / DEBIT (3DS SANDBOX)
+   Gunakan kartu uji resmi Midtrans (semua CVV: 123, Expiry: 01/30 atau tanggal masa depan):
+   - Visa (Sukses / Accept)       : 4811111111111114
+   - Mastercard (Sukses / Accept) : 5200000000000007
+   - JCB (Sukses / Accept)        : 3528000000000007
+   - Visa (Ditolak / Deny)        : 4911111111111113
+   - Visa (Challenge / Fraud)     : 4611111111111116
+   - OTP 3DS Sandbox              : 112233
+
+4. GERAI RETAIL (INDOMARET / ALFAMART)
+   - Salin Payment Code dari halaman Midtrans Snap.
+   - Buka simulator:
+     * Indomaret : https://simulator.sandbox.midtrans.com/indomaret/index
+     * Alfamart  : https://simulator.sandbox.midtrans.com/alfamart/index
+   - Tempel Payment Code -> Inquire -> Pay.
+
+5. FORMAT ORDER ID MIDTRANS DI LAPAK SERBA ADA
+   - Pesanan Marketplace : <uuid>                (contoh: 550e8400-e29b-41d4-a716-446655440000)
+   - Isi Saldo Wallet    : wallet-<uuid>         (otomatis menambah saldo Wallet)
+   - Pembayaran PPOB     : ppob-<uuid>           (otomatis meneruskan pesanan ke H2H MeloStore)
+
+6. KONFIGURASI NOTIFICATION URL DI DASHBOARD MIDTRANS SANDBOX
+   Settings -> Configuration -> Payment Notification URL:
+   https://lapakserbada.com/api/checkout/webhook/midtrans
+
+
+--------------------------------------------------------------------------------
+BAGIAN 2: H2H MELOSTORE (PPOB: PULSA, DATA, TOKEN PLN, E-WALLET, GAME)
+--------------------------------------------------------------------------------
+Provider Base URL : https://api.melostore.id/api/v1/h2h
+Webhook URL       : https://lapakserbada.com/api/h2h-weebhook
+Webhook Header    : X-H2H-Signature (atau X-Melo-Signature) = HMAC-SHA256(rawBody, MELO_WEBHOOK_SECRET)
+Kredensial        : Tersimpan aman di server (/etc/lapakserbada/app.env):
+                    - MELO_API_KEY
+                    - MELO_SECRET_KEY
+                    - MELO_WEBHOOK_SECRET
+
+>> PENTING: H2H MeloStore memotong deposit ASLI, sedangkan Midtrans masih SANDBOX.
+   Karena itu pembelian PPOB asli hanya untuk akun admin, kecuali env PPOB_OPEN=1.
+   Jangan set PPOB_OPEN=1 sebelum Midtrans memakai server key produksi.
+
+>> A. MODE SIMULASI INTERNAL (TANPA MEMOTONG SALDO ASLI & TANPA KIRIM KE H2H)
+   Cocok untuk demo & uji UI/alur end-to-end berulang kali tanpa biaya:
+   - Pulsa (simulasi sukses)     : https://lapakserbada.com/digital/pulsa?mode=uji
+   - Pulsa (simulasi gagal)      : https://lapakserbada.com/digital/pulsa?mode=uji&hasil=gagal
+   - Paket Data (simulasi sukses): https://lapakserbada.com/digital/paket-data?mode=uji
+   - Token PLN (simulasi sukses) : https://lapakserbada.com/digital/token-pln?mode=uji
+   - E-Wallet (simulasi sukses)  : https://lapakserbada.com/digital/ewallet?mode=uji
+   - Game (simulasi sukses)      : https://lapakserbada.com/digital/game?mode=uji
+
+   Nomor tujuan otomatis pada mode uji:
+   - Pulsa / Data / E-Wallet : 080000000000
+   - Token PLN               : 00000000000 (menghasilkan token contoh: 0000 0000 0000 0000 0000)
+   - Voucher Game            : 12345678(1234)
+
+>> B. UJI API DAFTAR PRODUK H2H LIVE (READ-ONLY / AMAN TANPA BIAYA)
+   Cek katalog aktif yang ditarik langsung dari MeloStore:
+   - Pulsa      : https://lapakserbada.com/api/ppob/products?category=PULSA
+   - Paket Data : https://lapakserbada.com/api/ppob/products?category=DATA
+   - Token PLN  : https://lapakserbada.com/api/ppob/products?category=PLN_PRA
+   - E-Wallet   : https://lapakserbada.com/api/ppob/products?category=EWALLET
+   - Game       : https://lapakserbada.com/api/ppob/products?category=GAME
+
+   Contoh SKU termurah untuk uji transaksi nyata (live):
+   - Free Fire 5 Diamonds : ff5di-sp3     (~Rp759)
+   - DANA Rp 1.000        : d2s1ko-s4     (~Rp1.530)
+   - Pulsa Axis 5.000     : axisp5ka-s12  (~Rp6.331)
+   - Token PLN 5.000      : pp5kpo-s9     (~Rp6.915)
+
+>> C. UJI ALUR PPOB DENGAN PEMBAYARAN MIDTRANS SANDBOX (END-TO-END)
+   1. Masuk akun di https://lapakserbada.com/users/login.
+   2. Buka salah satu menu PPOB, misal https://lapakserbada.com/digital/game atau /digital/pulsa.
+   3. Masukkan nomor HP (deteksi operator otomatis, mis. 0812xxxxxxxx / 0838xxxxxxxx)
+      atau pilih Game + User ID.
+   4. Pilih nominal -> klik "Periksa pesanan".
+   5. Pilih metode pembayaran selain Wallet (misal QRIS / GoPay / BCA VA) -> klik "Bayar via ...".
+   6. Selesaikan pembayaran di Simulator Midtrans Sandbox (Bagian 1).
+   7. Kembali ke halaman PPOB -> sistem otomatis mengecek pembayaran Midtrans lalu meneruskan
+      pesanan ke H2H MeloStore.
+      * Jika H2H gagal (misal saldo deposit MeloStore kurang atau nomor tidak valid),
+        dana otomatis dikembalikan (refund) ke Saldo Wallet pengguna agar tidak hilang.
+
+>> D. CONTOH UJI WEBHOOK H2H MELOSTORE (LOKAL / STAGING VIA NODE)
+   Jalankan untuk menguji verifikasi tanda tangan HMAC webhook H2H:
+
+   node -e '
+   const crypto = require("crypto");
+   const secret = process.env.MELO_WEBHOOK_SECRET;
+   const body = JSON.stringify({
+     event: "transaction.updated",
+     data: {
+       buyer_trx_id: "00000000-0000-4000-8000-000000000000",
+       trx_id: "MELO-TEST-001",
+       status: "success",
+       sn: "SN-TEST-1234567890"
+     }
+   });
+   const sig = crypto.createHmac("sha256", secret).update(body).digest("hex");
+   fetch("https://lapakserbada.com/api/h2h-weebhook", {
+     method: "POST",
+     headers: { "Content-Type": "application/json", "X-H2H-Signature": sig },
+     body
+   }).then(async r => console.log(r.status, await r.text()));
+   '
+
+   Catatan:
+   - Jika signature benar & buyer_trx_id tidak ditemukan di DB -> HTTP 200 {"ok":true}.
+   - Jika signature salah -> HTTP 403 {"error":"Tanda tangan webhook tidak valid."}.
+================================================================================
