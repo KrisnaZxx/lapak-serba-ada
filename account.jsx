@@ -5111,7 +5111,7 @@ function Account({ mode, nextPath = "", editorId, storeTab, chatSearch = "" }) {
                             {store.store.avatar_id ? (
                               <img
                                 className="store-settings-avatar"
-                                src={`/cdn/img/s/${store.store.avatar_id}.webp`}
+                                src={`/cdn/img/s/${encodeURIComponent(store.store.avatar_id)}.webp`}
                                 alt="Foto toko"
                                 width="64"
                                 height="64"

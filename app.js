@@ -6,9 +6,19 @@ import {
   selectedItem,
 } from "./product-view.js";
 
+let secondaryCssPromise = null;
+function loadSecondaryCss() {
+  secondaryCssPromise ||= import("./secondary.css").catch(() => {
+    secondaryCssPromise = null;
+  });
+  return secondaryCssPromise;
+}
+if (currentPath() !== "/") loadSecondaryCss();
+
 let accountModule = null;
 let accountModulePromise = null;
 function loadAccountModule() {
+  loadSecondaryCss();
   if (accountModule) return Promise.resolve(accountModule);
   accountModulePromise ||= import("./account.jsx")
     .then((mod) => {
@@ -331,7 +341,7 @@ async function loadProductPage(grid, button, params, append = false) {
       .filter(({ id }) => !state.ids.has(id))
       .map(({ id }, index) => {
         state.ids.add(id);
-        return productMarkup(findProduct(id), !append && index < 3, { hideShop });
+        return productMarkup(findProduct(id), !home && !append && index < 3, { hideShop });
       })
       .join("");
     await new Promise((r) => setTimeout(r, 0));
@@ -1021,6 +1031,8 @@ function renderMiniCart(shops, count) {
   let closeTimer = null;
   const open = () => {
     if (!matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+    loadSecondaryCss();
+    if (!get("#mini-cart-popover")?.childElementCount) renderMiniCart(cartGroups(), [...cart.values()].reduce((s, q) => s + q, 0));
     clearTimeout(closeTimer);
     wrap.classList.add("is-open");
     backdrop.classList.add("is-open");
@@ -1108,6 +1120,7 @@ function renderMiniNotif(items) {
   const open = () => {
     if (!matchMedia("(hover: hover) and (pointer: fine)").matches || wrap.hidden)
       return;
+    loadSecondaryCss();
     clearTimeout(closeTimer);
     wrap.classList.add("is-open");
     backdrop.classList.add("is-open");
@@ -1552,6 +1565,7 @@ function renderRoute() {
     }
   } else if (first) view = "#notfound-page";
 
+  if (view !== "#storefront") loadSecondaryCss();
   for (const selector of views) get(selector).hidden = selector !== view;
   get("#catalog-tabs").hidden =
     view === "#search-page" || view === "#products-page";
@@ -1684,6 +1698,7 @@ function renderRoute() {
   } else if (view === "#wishlist-page") {
     renderWishlist();
   } else if (view === "#cart-page") {
+    renderCart();
     const cartIds = [...cart.keys()].map((key) =>
       Number(validLine.exec(key)?.[1]),
     );
@@ -2272,6 +2287,7 @@ async function fetchSuggest(term) {
   } catch {}
 }
 searchInputEl?.addEventListener("focus", () => {
+  loadSecondaryCss();
   const val = searchInputEl.value.trim();
   if (val.length < 2) renderEmptySuggest();
   else fetchSuggest(val);
@@ -2526,6 +2542,7 @@ get("#image-search-banner")?.addEventListener("click", (event) => {
   }
 
   btn.addEventListener("click", () => {
+    loadSecondaryCss();
     resetPicker();
     modal.hidden = false;
   });
@@ -2789,7 +2806,26 @@ function syncBannerDots(index) {
     dot.setAttribute("aria-selected", String(i === index)),
   );
 }
+let bannerSlidesHydrated = false;
+function hydrateOffscreenBanners() {
+  if (bannerSlidesHydrated) return;
+  bannerSlidesHydrated = true;
+  import("./hero-slides.js")
+    .then(({ heroSlides }) => {
+      document.querySelectorAll("img[data-hero-slide]").forEach((img) => {
+        const slide = heroSlides[img.dataset.heroSlide];
+        if (!slide) return;
+        img.srcset = slide.srcset;
+        img.src = slide.src;
+        delete img.dataset.heroSlide;
+      });
+    })
+    .catch(() => {
+      bannerSlidesHydrated = false;
+    });
+}
 function scrollBanner(index) {
+  hydrateOffscreenBanners();
   const total = bannerTrack.children.length || 1;
   const target = ((index % total) + total) % total;
   bannerTrack.scrollTo({
@@ -2818,8 +2854,9 @@ homeBanner?.addEventListener("mouseenter", () => { bannerPaused = true; });
 homeBanner?.addEventListener("mouseleave", () => { bannerPaused = false; });
 homeBanner?.addEventListener("focusin", () => { bannerPaused = true; });
 homeBanner?.addEventListener("focusout", () => { bannerPaused = false; });
-homeBanner?.addEventListener("pointerdown", () => { bannerPaused = true; });
+homeBanner?.addEventListener("pointerdown", () => { bannerPaused = true; hydrateOffscreenBanners(); });
 homeBanner?.addEventListener("pointerup", () => { bannerPaused = false; });
+setTimeout(hydrateOffscreenBanners, 4200);
 setInterval(() => {
   if (
     bannerPaused ||
@@ -2920,8 +2957,15 @@ if (currentPath() === "/cart" || currentPath() === "/wishlist") {
   renderWishlist();
   renderCart();
 } else {
-  setTimeout(() => {
-    renderWishlist();
-    renderCart();
-  }, 0);
+  const wBadge = get("#wishlist-count");
+  if (wBadge) {
+    wBadge.textContent = wishlist.size > 99 ? "99+" : wishlist.size;
+    wBadge.hidden = wishlist.size === 0;
+  }
+  const cCount = [...cart.values()].reduce((sum, quantity) => sum + quantity, 0);
+  const cBadge = get("#cart-count");
+  if (cBadge) {
+    cBadge.textContent = cCount > 99 ? "99+" : cCount;
+    cBadge.hidden = cCount === 0;
+  }
 }

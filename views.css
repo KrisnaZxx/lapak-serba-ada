@@ -571,13 +571,34 @@ input.is-invalid,
   display: flex;
   align-items: center;
   gap: 14px;
+  margin-top: 12px;
 }
-.store-settings-avatar,
-.store-result-avatar-img {
+.store-photo-row > div {
+  min-width: 0;
+}
+.store-settings-avatar {
+  width: 64px;
+  height: 64px;
   border-radius: 50%;
   object-fit: cover;
   border: 1px solid var(--line);
+  background: var(--surface);
   flex: none;
+  display: block;
+}
+.seller-cover-brand .store-settings-avatar {
+  width: 56px;
+  height: 56px;
+}
+.store-result-avatar-img {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  flex: none;
+  display: block;
 }
 .store-card-actions {
   display: flex;
