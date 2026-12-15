@@ -1,5 +1,6 @@
 import "./views.css";
 import React, {
+  Component,
   Suspense,
   lazy,
   useEffect,
@@ -11,25 +12,96 @@ import { createRoot } from "react-dom/client";
 import { navigate } from "./router.js";
 
 import { api } from "./client-api.js";
-const FlashManagement = lazy(() =>
+
+const CHUNK_RELOAD_KEY = "lsa-chunk-reload-at";
+function isChunkLoadError(error) {
+  const msg = String(error?.message || error || "");
+  return /dynamically imported module|Importing a module script failed|Failed to fetch|ChunkLoadError|Loading chunk|Unable to preload CSS/i.test(
+    msg,
+  );
+}
+function tryChunkReload() {
+  try {
+    const last = Number(sessionStorage.getItem(CHUNK_RELOAD_KEY) || 0);
+    if (Date.now() - last > 30000) {
+      sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()));
+      location.reload();
+      return true;
+    }
+  } catch {}
+  return false;
+}
+function lazyWithRetry(loader) {
+  return lazy(() =>
+    loader().catch((error) => {
+      if (isChunkLoadError(error) && tryChunkReload()) {
+        return new Promise(() => {});
+      }
+      throw error;
+    }),
+  );
+}
+class PanelErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { error: null };
+  }
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+  componentDidCatch(error) {
+    if (isChunkLoadError(error)) tryChunkReload();
+  }
+  componentDidUpdate(prevProps) {
+    if (this.state.error && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ error: null });
+    }
+  }
+  render() {
+    if (this.state.error) {
+      return (
+        <section className="account-card account-form" role="alert">
+          <h3>Halaman perlu dimuat ulang</h3>
+          <p className="commerce-muted">
+            {isChunkLoadError(this.state.error)
+              ? "Versi terbaru aplikasi tersedia. Muat ulang halaman untuk melanjutkan."
+              : "Terjadi kendala saat menampilkan bagian ini."}
+          </p>
+          <div className="commerce-actions">
+            <button
+              type="button"
+              className="button button-primary"
+              onClick={() => location.reload()}
+            >
+              Muat ulang halaman
+            </button>
+          </div>
+        </section>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+const FlashManagement = lazyWithRetry(() =>
   import("./seller.jsx").then((m) => ({ default: m.FlashManagement })),
 );
-const ProductEditor = lazy(() =>
+const ProductEditor = lazyWithRetry(() =>
   import("./seller.jsx").then((m) => ({ default: m.ProductEditor })),
 );
-const SellerWorkspace = lazy(() =>
+const SellerWorkspace = lazyWithRetry(() =>
   import("./seller.jsx").then((m) => ({ default: m.SellerWorkspace })),
 );
-const AffiliatePanel = lazy(() =>
+const AffiliatePanel = lazyWithRetry(() =>
   import("./commerce-ui.jsx").then((m) => ({ default: m.AffiliatePanel })),
 );
-const DigitalServices = lazy(() =>
+const DigitalServices = lazyWithRetry(() =>
   import("./commerce-ui.jsx").then((m) => ({ default: m.DigitalServices })),
 );
-const WalletAdmin = lazy(() =>
+const WalletAdmin = lazyWithRetry(() =>
   import("./commerce-ui.jsx").then((m) => ({ default: m.WalletAdmin })),
 );
-const WalletPanel = lazy(() =>
+const WalletPanel = lazyWithRetry(() =>
   import("./commerce-ui.jsx").then((m) => ({ default: m.WalletPanel })),
 );
 const panelFallback = (
@@ -3117,9 +3189,12 @@ function loadSession(force = false) {
   if (force) {
     sessionRequest = null;
     sessionFetched = false;
+    window.__lsaBootSession = null;
   }
   if (!sessionRequest) {
-    sessionRequest = api("/auth/session")
+    const boot = window.__lsaBootSession;
+    window.__lsaBootSession = null;
+    sessionRequest = (boot || api("/auth/session"))
       .then((data) => {
         cachedSession = data;
         sessionFetched = true;
@@ -7700,12 +7775,21 @@ function PaymentStatus({ id }) {
 let paymentRoot;
 export function mountPayment(id) {
   paymentRoot ||= createRoot(document.querySelector("#payment-app"));
-  paymentRoot.render(<PaymentStatus id={id} key={id || "empty"} />);
+  paymentRoot.render(
+    <PanelErrorBoundary resetKey={id || "empty"}>
+      <PaymentStatus id={id} key={id || "empty"} />
+    </PanelErrorBoundary>,
+  );
 }
 
 export function mountAccount(mode = "masuk", nextPath = "", options = {}) {
   root ||= createRoot(document.querySelector("#account-app"));
-  root.render(<Account mode={mode} nextPath={nextPath} {...options} />);
+  const resetKey = `${mode}:${options.storeTab || ""}:${options.editorId || ""}`;
+  root.render(
+    <PanelErrorBoundary resetKey={resetKey}>
+      <Account mode={mode} nextPath={nextPath} {...options} />
+    </PanelErrorBoundary>,
+  );
 }
 
 let digitalRoot;
@@ -7716,12 +7800,14 @@ export function mountDigitalServices(slug, testStatus = null) {
   }
   digitalRoot ||= createRoot(document.querySelector("#digital-app"));
   digitalRoot.render(
-    <Suspense fallback={panelFallback}>
-      <DigitalServices
-        slug={slug}
-        testStatus={testStatus}
-        key={`${slug}:${testStatus}`}
-      />
-    </Suspense>,
+    <PanelErrorBoundary resetKey={`${slug}:${testStatus}`}>
+      <Suspense fallback={panelFallback}>
+        <DigitalServices
+          slug={slug}
+          testStatus={testStatus}
+          key={`${slug}:${testStatus}`}
+        />
+      </Suspense>
+    </PanelErrorBoundary>,
   );
 }

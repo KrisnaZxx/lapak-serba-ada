@@ -610,7 +610,7 @@ export function FlashManagement({ products = [], admin = false }) {
     setMessage("");
     try {
       if (admin) {
-        const status = event.nativeEvent.submitter.value;
+        const status = event.nativeEvent?.submitter?.value || "approved";
         if (status === "approved" && (!values.startsAt || !values.endsAt))
           throw new Error("Isi awal dan akhir Flash Sale.");
         await api(`/merchandising/flash-sale/${id}/decision`, {
@@ -881,7 +881,7 @@ export function FlashManagement({ products = [], admin = false }) {
                     rejected: "Ditolak",
                   }[row.status]
                 }
-                {row.starts_at
+                {row.starts_at && row.ends_at
                   ? ` · ${new Date(row.starts_at).toLocaleString("id-ID")} sampai ${new Date(row.ends_at).toLocaleString("id-ID")}`
                   : ""}
               </small>
@@ -968,8 +968,12 @@ export function FlashManagement({ products = [], admin = false }) {
           </form>
         </FormModal>
       )}
-      {visibleRows.length === 0 && (
-        <p className="commerce-muted">Belum ada pengajuan.</p>
+      {rows === null ? (
+        <p className="commerce-muted">Memuat daftar Flash Sale...</p>
+      ) : (
+        visibleRows.length === 0 && (
+          <p className="commerce-muted">Belum ada pengajuan.</p>
+        )
       )}
     </section>
   );

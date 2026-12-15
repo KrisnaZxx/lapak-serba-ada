@@ -6,6 +6,23 @@ import {
   selectedItem,
 } from "./product-view.js";
 
+const CHUNK_RELOAD_KEY = "lsa-chunk-reload-at";
+function recoverStaleChunk() {
+  try {
+    const last = Number(sessionStorage.getItem(CHUNK_RELOAD_KEY) || 0);
+    if (Date.now() - last > 30000) {
+      sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()));
+      location.reload();
+      return true;
+    }
+  } catch {}
+  return false;
+}
+window.addEventListener("vite:preloadError", (event) => {
+  event.preventDefault();
+  recoverStaleChunk();
+});
+
 let secondaryCssPromise = null;
 function loadSecondaryCss() {
   secondaryCssPromise ||= import("./secondary.css").catch(() => {
@@ -27,6 +44,13 @@ function loadAccountModule() {
     })
     .catch((error) => {
       accountModulePromise = null;
+      if (
+        /dynamically imported module|Importing a module script failed|Failed to fetch|ChunkLoadError|Unable to preload CSS/i.test(
+          String(error?.message || error || ""),
+        )
+      ) {
+        recoverStaleChunk();
+      }
       throw error;
     });
   return accountModulePromise;
@@ -1794,6 +1818,11 @@ function renderRoute() {
       accountMode === "chat" || accountMode === "bantuan",
     );
     const expectedPath = path;
+    const accountApp = get("#account-app");
+    if (!accountModule && accountApp && !accountApp.childElementCount) {
+      accountApp.innerHTML =
+        '<div class="account-card account-loading-card" aria-busy="true"><span class="skeleton-block skeleton-line short"></span><span class="skeleton-block skeleton-line wide"></span><span class="skeleton-block skeleton-line medium"></span></div>';
+    }
     loadAccountModule()
       .then((mod) => {
         if (currentPath() !== expectedPath) return;
@@ -1803,7 +1832,14 @@ function renderRoute() {
           chatSearch: location.search,
         });
       })
-      .catch(() => {});
+      .catch(() => {
+        if (currentPath() !== expectedPath || !accountApp || accountModule) return;
+        accountApp.innerHTML =
+          '<section class="account-card account-form"><h3>Halaman perlu dimuat ulang</h3><p class="commerce-muted">Gagal memuat modul akun. Muat ulang halaman untuk melanjutkan.</p><button type="button" class="button button-primary" data-reload-page>Muat ulang</button></section>';
+        accountApp
+          .querySelector("[data-reload-page]")
+          ?.addEventListener("click", () => location.reload());
+      });
   }
   if (view === "#checkout-page") {
     loadAccountModule()
@@ -2947,7 +2983,9 @@ window.addEventListener("lapak-serba-ada-unauthorized", () => {
   headerSessionChanged = true;
   renderHeaderAccount(null);
 });
-api("/auth/session")
+const bootSessionPromise = api("/auth/session");
+window.__lsaBootSession = bootSessionPromise;
+bootSessionPromise
   .catch(() => ({ user: null }))
   .then(({ user }) => {
     if (!headerSessionChanged) renderHeaderAccount(user);
